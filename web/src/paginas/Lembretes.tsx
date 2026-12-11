@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Fragment, type ReactNode, useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 
 import {
@@ -14,13 +14,14 @@ import {
   useOrganizacoes,
 } from "@/api/cliente"
 import { Estado } from "@/componentes/Estado"
-import { StatusDoLembrete } from "@/componentes/rotulos"
 import { Secao } from "@/componentes/Secao"
 import { useOrganizacaoAtual } from "@/hooks/useOrganizacaoAtual"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { diasVencido, type Horizonte, horizonteDe, horizontesDaMatriz, type Linha, linhasDe, venceEm } from "@/lib/centralDeLembretes"
 import { cn } from "@/lib/utils"
 
 const formatoDaHora = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
@@ -96,73 +97,392 @@ function descreverRecorrencia(l: Lembrete): string | undefined {
   return n === 1 ? unidade[0] : `a cada ${n} ${unidade[1]}`
 }
 
-// Lembretes: o que está tocando primeiro, depois os próximos; quem avisa no celular
-// e na barra são as integrações da instalação.
+// A organização de cada lembrete vem dos dados; a ordem segue a lista de organizações da instalação.
+function ordemDasOrganizacoes(lembretes: Lembrete[], conhecidas: string[]): string[] {
+  const presentes = new Set(lembretes.map((l) => l.organizacao))
+  return [...conhecidas.filter((o) => presentes.has(o)), ...[...presentes].filter((o) => !conhecidas.includes(o)).sort()]
+}
+
+const glifoDaPrecisao: Record<PrecisaoLembrete, string> = { hora: "◷", turno: "◐", dia: "●", semana: "▭", fim_de_semana: "▭", mes: "▦" }
+
+// Filtro da matriz: uma organização, um horizonte ou os dois (uma célula).
+type Filtro = { organizacao?: string; horizonte?: Horizonte }
+
+// O relógio da central anda de minuto em minuto: um lembrete vence sem precisar recarregar.
+function useAgora(): Date {
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  return agora
+}
+
+// Lembretes como central de controle: a matriz prazo × organização diz quanto há e onde, e filtra
+// a lista; a lista agrupa por prazo e, dentro dele, por organização, com seleção para agir em lote.
+// Quem avisa no celular e na barra são as integrações da instalação.
 export function Lembretes() {
   const { id } = useParams()
+  const agora = useAgora()
   const pendentes = useLembretes()
   const encerrados = useLembretes(["confirmado", "cancelado"])
-  const lista = pendentes.data ?? []
-  const tocando = lista.filter((l) => l.status === "disparado")
-  const proximos = lista.filter((l) => l.status !== "disparado")
+  const organizacoes = useOrganizacoes()
+  const [filtro, setFiltro] = useState<Filtro>({})
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
+  const [aberto, setAberto] = useState<string | undefined>(id)
+  const [criando, setCriando] = useState(false)
 
+  const lista = pendentes.data ?? []
+  const orgs = ordemDasOrganizacoes(lista, (organizacoes.data ?? []).map((o) => o.nome))
+  const horizonte = (l: Lembrete) => horizonteDe(l, agora)
+  const contar = (org?: string, h?: Horizonte) =>
+    linhasDe(lista.filter((l) => (!org || l.organizacao === org) && (!h || horizonte(l) === h)), agora).length
+  const visiveis = lista.filter((l) => !filtro.organizacao || l.organizacao === filtro.organizacao)
+
+  const alternarSelecao = (ids: string[], marcar: boolean) =>
+    setSelecionados((atual) => {
+      const novo = new Set(atual)
+      for (const i of ids) {
+        if (marcar) novo.add(i)
+        else novo.delete(i)
+      }
+      return novo
+    })
+  // A seleção só guarda o que ainda está aberto (um lembrete confirmado em outro lugar sai dela).
+  const abertos = new Set(lista.map((l) => l.id))
+  const selecao = [...selecionados].filter((i) => abertos.has(i))
+
+  const secoes: { id: Horizonte; nome: string }[] = [...horizontesDaMatriz, { id: "adiante", nome: "Mais adiante" }]
   return (
-    <div className="space-y-6">
-      <h1 className="font-semibold text-xl">Lembretes</h1>
-      <NovoLembrete />
+    <div className="space-y-6 pb-40">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-semibold text-xl">Lembretes</h1>
+        <Button variant="outline" onClick={() => setCriando((c) => !c)}>
+          {criando ? "Fechar" : "+ Lembrar de…"}
+        </Button>
+      </div>
+      {criando && <NovoLembrete />}
       <Estado carregando={pendentes.isLoading} erro={pendentes.error} />
-      {tocando.length > 0 && (
-        <Secao titulo="Tocando">
-          <ListaDeLembretes lembretes={tocando} destaque={id} />
-        </Secao>
+      {orgs.length > 0 && (
+        <Matriz organizacoes={orgs} contar={contar} filtro={filtro} mudar={(f) => (setFiltro(f), setAberto(undefined))} />
       )}
-      <Secao titulo="Próximos">
-        {proximos.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Nenhum lembrete agendado.</p>
-        ) : (
-          <ListaDeLembretes lembretes={proximos} destaque={id} />
-        )}
-      </Secao>
+      <LegendaDosGlifos />
+      {lista.length === 0 && !pendentes.isLoading && <p className="text-muted-foreground text-sm">Nenhum lembrete agendado.</p>}
+      {secoes
+        .filter((s) => !filtro.horizonte || filtro.horizonte === s.id)
+        .map((s) => {
+          const doHorizonte = visiveis.filter((l) => horizonte(l) === s.id)
+          if (doHorizonte.length === 0 && s.id !== "turno") return null
+          const total = linhasDe(doHorizonte, agora).length
+          const conteudo =
+            doHorizonte.length === 0 ? (
+              <p className="rounded-md border px-3 py-3 text-muted-foreground text-sm">Nada neste turno.</p>
+            ) : (
+              orgs
+                .filter((o) => doHorizonte.some((l) => l.organizacao === o))
+                .map((o) => (
+                  <CartaoDaOrganizacao
+                    key={o}
+                    organizacao={o}
+                    linhas={linhasDe(
+                      doHorizonte.filter((l) => l.organizacao === o),
+                      agora,
+                    )}
+                    vencidos={s.id === "vencido"}
+                    agora={agora}
+                    selecionados={selecionados}
+                    alternar={alternarSelecao}
+                    aberto={aberto}
+                    abrir={(i) => setAberto((a) => (a === i ? undefined : i))}
+                  />
+                ))
+            )
+          return (
+            <section key={s.id} className="space-y-3">
+              <div className="flex items-baseline justify-between">
+                <h2 className="font-semibold text-lg">{s.nome}</h2>
+                <span className="text-muted-foreground tabular-nums">{total}</span>
+              </div>
+              {conteudo}
+            </section>
+          )
+        })}
       <Secao titulo="Encerrados" recolhida>
-        <ListaDeLembretes lembretes={[...(encerrados.data ?? [])].reverse()} destaque={id} />
+        <ul className="divide-y rounded-md border">
+          {[...(encerrados.data ?? [])].reverse().map((l) => (
+            <LinhaDoLembrete
+              key={l.id}
+              linha={{ lembrete: l, ids: [l.id], maisAntigo: venceEm(l) }}
+              agora={agora}
+              aberto={aberto === l.id}
+              abrir={() => setAberto((a) => (a === l.id ? undefined : l.id))}
+            />
+          ))}
+        </ul>
       </Secao>
+      <BarraDeLote ids={selecao} limpar={() => setSelecionados(new Set())} />
     </div>
   )
 }
 
-function ListaDeLembretes({ lembretes, destaque }: { lembretes: Lembrete[]; destaque?: string }) {
+function Matriz({
+  organizacoes,
+  contar,
+  filtro,
+  mudar,
+}: {
+  organizacoes: string[]
+  contar: (org?: string, h?: Horizonte) => number
+  filtro: Filtro
+  mudar: (f: Filtro) => void
+}) {
+  const igual = (f: Filtro) => filtro.organizacao === f.organizacao && filtro.horizonte === f.horizonte
+  const alternar = (f: Filtro) => mudar(igual(f) ? {} : f)
+  const descricao = [filtro.organizacao, horizontesDaMatriz.find((h) => h.id === filtro.horizonte)?.nome].filter(Boolean).join(" · ")
+  const celula = (org: string | undefined, h: Horizonte) => {
+    const n = contar(org, h)
+    const f = { organizacao: org, horizonte: h }
+    return (
+      <button
+        key={`${org ?? ""}-${h}`}
+        type="button"
+        aria-label={`${org ?? "Todas"}, ${horizontesDaMatriz.find((x) => x.id === h)?.nome}: ${n}`}
+        aria-pressed={igual(f)}
+        onClick={() => alternar(f)}
+        className={cn(
+          "min-h-12 rounded-lg border bg-card text-lg tabular-nums transition-colors hover:border-foreground/40",
+          !org && "bg-muted",
+          n === 0 && "text-base text-muted-foreground",
+          h === "vencido" && n > 0 && "font-bold",
+          igual(f) && "border-foreground bg-foreground text-background hover:border-foreground",
+        )}
+      >
+        {n || "·"}
+      </button>
+    )
+  }
   return (
-    <ul className="divide-y rounded-md border">
-      {lembretes.map((l) => (
-        <ItemDeLembrete key={l.id} lembrete={l} destacado={l.id === destaque} />
-      ))}
-    </ul>
+    <div className="space-y-2">
+      <div className="grid grid-cols-[minmax(4rem,auto)_repeat(5,minmax(0,1fr))] gap-1.5">
+        <span />
+        {horizontesDaMatriz.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            onClick={() => alternar({ horizonte: h.id })}
+            className="self-end pb-0.5 text-center text-muted-foreground text-xs hover:text-foreground"
+          >
+            {h.nome}
+          </button>
+        ))}
+        <span className="self-center px-1 text-muted-foreground text-sm">Todas</span>
+        {horizontesDaMatriz.map((h) => celula(undefined, h.id))}
+        {organizacoes.map((o) => (
+          <Fragment key={o}>
+            <button
+              type="button"
+              aria-pressed={igual({ organizacao: o })}
+              onClick={() => alternar({ organizacao: o })}
+              className={cn(
+                "self-stretch rounded-lg px-1 text-left font-semibold text-sm",
+                igual({ organizacao: o }) && "bg-foreground px-2 text-background",
+              )}
+            >
+              {o}
+            </button>
+            {horizontesDaMatriz.map((h) => celula(o, h.id))}
+          </Fragment>
+        ))}
+      </div>
+      <div className="flex min-h-8 items-center justify-between gap-2 text-muted-foreground text-sm">
+        {descricao ? (
+          <>
+            <span>
+              Mostrando: <b className="text-foreground">{descricao}</b>
+            </span>
+            <button type="button" className="underline" onClick={() => mudar({})}>
+              mostrar tudo
+            </button>
+          </>
+        ) : (
+          <span>Mostrando tudo · {contar()} itens</span>
+        )}
+      </div>
+    </div>
   )
 }
 
-function ItemDeLembrete({ lembrete: l, destacado }: { lembrete: Lembrete; destacado: boolean }) {
+function LegendaDosGlifos() {
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-xs">
+      <span>◷ hora marcada</span>
+      <span>◐ turno</span>
+      <span>● dia</span>
+      <span>▭ semana</span>
+      <span>▦ mês</span>
+      <span>↻ recorrente</span>
+      <span>×N ocorrências vencidas da série</span>
+    </p>
+  )
+}
+
+// Um cartão por organização dentro de cada prazo; nos vencidos, do mais antigo ao mais recente, em
+// faixas de idade. O cabeçalho seleciona o cartão inteiro.
+function CartaoDaOrganizacao({
+  organizacao,
+  linhas,
+  vencidos,
+  agora,
+  selecionados,
+  alternar,
+  aberto,
+  abrir,
+}: {
+  organizacao: string
+  linhas: Linha[]
+  vencidos: boolean
+  agora: Date
+  selecionados: Set<string>
+  alternar: (ids: string[], marcar: boolean) => void
+  aberto?: string
+  abrir: (id: string) => void
+}) {
+  const ids = linhas.flatMap((l) => l.ids)
+  const todos = ids.every((i) => selecionados.has(i))
+  const alguns = !todos && ids.some((i) => selecionados.has(i))
+  const item = (l: Linha) => (
+    <LinhaDoLembrete
+      key={l.lembrete.id}
+      linha={l}
+      agora={agora}
+      aberto={aberto === l.lembrete.id}
+      abrir={() => abrir(l.lembrete.id)}
+      selecionado={l.ids.every((i) => selecionados.has(i))}
+      selecionar={(m) => alternar(l.ids, m)}
+    />
+  )
+  let corpo: ReactNode
+  if (vencidos) {
+    const faixas = (
+      [
+        ["14 dias ou mais", (d: number) => d >= 14],
+        ["7 a 13 dias", (d: number) => d >= 7 && d < 14],
+        ["menos de 7 dias", (d: number) => d < 7],
+      ] as const
+    )
+      .map(([nome, cabe]) => [nome, linhas.filter((l) => cabe(diasVencido(l.maisAntigo, agora)))] as const)
+      .filter(([, ls]) => ls.length > 0)
+    corpo = faixas.map(([nome, ls]) => (
+      <Fragment key={nome}>
+        {faixas.length > 1 && (
+          <li className="px-3 pt-2 pl-12 text-muted-foreground text-xs">
+            {nome} · {ls.length}
+          </li>
+        )}
+        {ls.map(item)}
+      </Fragment>
+    ))
+  } else corpo = linhas.map(item)
+  return (
+    <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex items-center gap-3 border-b bg-muted px-3 py-2">
+        <Checkbox
+          aria-label={`Selecionar todos de ${organizacao}`}
+          checked={todos ? true : alguns ? "indeterminate" : false}
+          onCheckedChange={(c) => alternar(ids, c === true)}
+          className="size-5"
+        />
+        <b>{organizacao}</b>
+        <span className="ml-auto text-muted-foreground text-sm tabular-nums">{linhas.length}</span>
+      </div>
+      <ul className="divide-y">{corpo}</ul>
+    </div>
+  )
+}
+
+// O prazo em poucos caracteres: a idade do vencido ("14 d") ou até quando vale.
+function prazoCurto(l: Linha, agora: Date): string {
+  if (l.lembrete.status === "confirmado" || l.lembrete.status === "cancelado") return l.lembrete.status
+  const vence = venceEm(l.lembrete)
+  if (vence <= agora) return `${diasVencido(l.maisAntigo, agora)} d`
+  const mesmoDia = vence.toDateString() === agora.toDateString()
+  if (l.lembrete.precisao === "hora") return mesmoDia ? formatoCurtoDaHora.format(vence) : formatoDaHora.format(vence)
+  if (mesmoDia || (vence.getHours() === 0 && vence.getTime() - agora.getTime() < 864e5)) return vence.getHours() ? `até ${vence.getHours()}h` : "hoje"
+  return `até ${formatoDoDia.format(vence.getHours() === 0 ? new Date(vence.getTime() - 1) : vence)}`
+}
+const formatoCurtoDaHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" })
+
+// O id da tarefa já aparece no detalhe: no texto ele só repete.
+const semIdDaTarefa = (l: Lembrete) => (l.tarefa ? l.texto.split(` (${l.tarefa})`).join("") : l.texto)
+
+function LinhaDoLembrete({
+  linha,
+  agora,
+  aberto,
+  abrir,
+  selecionado,
+  selecionar,
+}: {
+  linha: Linha
+  agora: Date
+  aberto: boolean
+  abrir: () => void
+  selecionado?: boolean
+  selecionar?: (marcar: boolean) => void
+}) {
+  const l = linha.lembrete
+  const n = linha.ids.length
+  const texto = semIdDaTarefa(l)
+  const vencidoHaMuito = venceEm(l) <= agora && diasVencido(linha.maisAntigo, agora) >= 7
+  return (
+    <li className={cn("grid grid-cols-[1.25rem_1rem_minmax(0,1fr)_auto] items-start gap-x-2.5 px-3 py-2.5", aberto && "bg-muted/50")}>
+      {selecionar ? (
+        <Checkbox
+          aria-label={`Selecionar ${l.curto ?? l.texto}`}
+          checked={selecionado}
+          onCheckedChange={(c) => selecionar(c === true)}
+          className="mt-0.5 size-5"
+        />
+      ) : (
+        <span />
+      )}
+      <span className="text-center text-muted-foreground text-sm leading-6" title={l.recorrencia ? descreverRecorrencia(l) : l.precisao}>
+        {l.serie ? "↻" : glifoDaPrecisao[l.precisao]}
+      </span>
+      <button type="button" onClick={abrir} className="min-w-0 text-left" aria-expanded={aberto}>
+        <span className="block font-medium">
+          {l.curto || texto}
+          {n > 1 && <span className="ml-1.5 rounded border px-1 font-normal text-muted-foreground text-xs">×{n}</span>}
+        </span>
+        {l.curto && <span className={cn("block text-muted-foreground text-sm", !aberto && "truncate")}>{texto}</span>}
+      </button>
+      <span className={cn("text-muted-foreground text-sm tabular-nums leading-6 whitespace-nowrap", vencidoHaMuito && "font-semibold text-foreground")}>
+        {prazoCurto(linha, agora)}
+      </span>
+      {aberto && <DetalheDoLembrete linha={linha} />}
+    </li>
+  )
+}
+
+function DetalheDoLembrete({ linha }: { linha: Linha }) {
+  const l = linha.lembrete
+  const n = linha.ids.length
   const confirmar = useConfirmarLembrete()
   const adiar = useAdiarLembrete()
   const cancelar = useCancelarLembrete()
   const [editando, setEditando] = useState(false)
-  const aberto = l.status !== "confirmado" && l.status !== "cancelado"
+  const ativo = l.status !== "confirmado" && l.status !== "cancelado"
   const erro = confirmar.error ?? adiar.error ?? cancelar.error
+  const ocupado = confirmar.isPending || adiar.isPending || cancelar.isPending
   return (
-    <li className={cn("space-y-2 px-3 py-2.5", destacado && "bg-muted/60")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span>
-          <span className="font-mono text-muted-foreground text-xs">{l.id}</span> {l.texto}
-        </span>
-        <StatusDoLembrete status={l.status} />
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs">
+    <div className="col-start-3 col-end-5 space-y-2 pt-1 text-sm">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
+        <span className="font-mono">{l.id}</span>
         <span>{descreverQuando(l)}</span>
         {l.precisao === "hora" && <span>{nomesDoAviso[l.aviso_max]}</span>}
         {l.recorrencia && <span title={l.serie ? `série de ${l.serie}` : undefined}>↻ {descreverRecorrencia(l)}</span>}
-        {l.seguinte && <span>próximo: {l.seguinte}</span>}
         {l.atrasado && l.status === "disparado" && <span>tocou atrasado</span>}
         {l.adiamentos > 0 && <span>adiado {l.adiamentos}×</span>}
-        <span>{l.organizacao}</span>
         {l.tarefa && (
           <Link to={`/tarefas/${l.tarefa}`} className="hover:underline">
             {l.tarefa}
@@ -175,37 +495,91 @@ function ItemDeLembrete({ lembrete: l, destacado }: { lembrete: Lembrete; destac
         )}
         <span>por {l.autor}</span>
       </div>
-      {aberto && editando && <EditarLembrete lembrete={l} aoTerminar={() => setEditando(false)} />}
-      {aberto && !editando && (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => confirmar.mutate(l.id)} disabled={confirmar.isPending}>
-            Confirmar
+      {ativo && editando && <EditarLembrete lembrete={l} aoTerminar={() => setEditando(false)} />}
+      {ativo && !editando && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5">
+          <Button size="sm" disabled={ocupado} onClick={() => linha.ids.forEach((i) => confirmar.mutate(i))}>
+            {n > 1 ? `Confirmar os ${n}` : "Confirmar"}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => adiar.mutate({ id: l.id, minutos: 10 })} disabled={adiar.isPending}>
-            +10 min
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => adiar.mutate({ id: l.id, minutos: 60 })} disabled={adiar.isPending}>
-            +1 h
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => adiar.mutate({ id: l.id, para: "proximo_turno" })} disabled={adiar.isPending}>
+          {l.precisao === "hora" && (
+            <>
+              <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, minutos: 10 })}>
+                +10 min
+              </Button>
+              <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, minutos: 60 })}>
+                +1 h
+              </Button>
+            </>
+          )}
+          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, para: "proximo_turno" })}>
             Próximo turno
           </Button>
-          <Button size="sm" variant="outline" onClick={() => adiar.mutate({ id: l.id, para: "amanha" })} disabled={adiar.isPending}>
+          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, para: "amanha" })}>
             Amanhã
           </Button>
-          <Button size="sm" variant="outline" onClick={() => adiar.mutate({ id: l.id, para: "proxima_semana" })} disabled={adiar.isPending}>
+          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, para: "proxima_semana" })}>
             Próxima semana
           </Button>
           <Button size="sm" variant="outline" onClick={() => setEditando(true)}>
             Editar
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => cancelar.mutate(l.id)} disabled={cancelar.isPending}>
+          <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => cancelar.mutate(l.id)}>
             Cancelar
           </Button>
         </div>
       )}
-      {erro && <p className="text-destructive text-sm">{erro.message}</p>}
-    </li>
+      {n > 1 && ativo && !editando && (
+        <p className="text-muted-foreground text-xs">Adiar, editar e cancelar valem para a ocorrência mais recente; as outras {n - 1} seguem vencidas.</p>
+      )}
+      {erro && <p className="text-destructive">{erro.message}</p>}
+    </div>
+  )
+}
+
+// Com algo selecionado, sobe a barra de lote: confirmar ou adiar todos de uma vez.
+function BarraDeLote({ ids, limpar }: { ids: string[]; limpar: () => void }) {
+  const confirmar = useConfirmarLembrete()
+  const adiar = useAdiarLembrete()
+  const [erro, setErro] = useState<string>()
+  const [ocupado, setOcupado] = useState(false)
+  if (ids.length === 0) return null
+  const aplicar = async (acao: (id: string) => Promise<unknown>) => {
+    setOcupado(true)
+    setErro(undefined)
+    const resultados = await Promise.allSettled(ids.map(acao))
+    setOcupado(false)
+    const falhas = resultados.filter((r) => r.status === "rejected")
+    if (falhas.length) setErro(`${falhas.length} de ${ids.length} não foram: ${(falhas[0] as PromiseRejectedResult).reason?.message ?? ""}`)
+    else limpar()
+  }
+  const para = (p: "proximo_turno" | "amanha" | "proxima_semana") => aplicar((id) => adiar.mutateAsync({ id, para: p }))
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg">
+      <div className="mx-auto max-w-3xl space-y-2">
+        <div className="flex items-center justify-between">
+          <b>{ids.length === 1 ? "1 selecionado" : `${ids.length} selecionados`}</b>
+          <button type="button" className="text-muted-foreground text-sm underline" onClick={limpar}>
+            limpar
+          </button>
+        </div>
+        <p className="text-muted-foreground text-xs">Adiar para</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          <Button variant="outline" disabled={ocupado} onClick={() => para("proximo_turno")}>
+            Próximo turno
+          </Button>
+          <Button variant="outline" disabled={ocupado} onClick={() => para("amanha")}>
+            Amanhã
+          </Button>
+          <Button disabled={ocupado} onClick={() => para("proxima_semana")}>
+            Próxima semana
+          </Button>
+        </div>
+        <Button variant="outline" className="w-full border-foreground font-semibold" disabled={ocupado} onClick={() => aplicar((id) => confirmar.mutateAsync(id))}>
+          Confirmar {ids.length}
+        </Button>
+        {erro && <p className="text-destructive text-sm">{erro}</p>}
+      </div>
+    </div>
   )
 }
 
