@@ -470,13 +470,29 @@ function LinhaDoLembrete({
       <span className="flex h-6 items-center justify-center text-muted-foreground" title={l.recorrencia ? descreverRecorrencia(l) : l.precisao}>
         <Glifo icone={l.serie ? Repeat : iconeDaPrecisao[l.precisao]} />
       </span>
-      <button type="button" onClick={abrir} className="min-w-0 text-left" aria-expanded={aberto}>
+      {/* Não é <button>: texto dentro de botão não se seleciona para copiar. Arrastar para selecionar
+          não abre nem fecha a linha. */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={aberto}
+        onClick={() => {
+          if (!window.getSelection()?.toString()) abrir()
+        }}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault()
+            abrir()
+          }
+        }}
+        className="min-w-0 cursor-pointer select-text text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
         <span className="block font-medium">
           {l.curto || texto}
           {n > 1 && <span className="ml-1.5 rounded border px-1 font-normal text-muted-foreground text-xs">×{n}</span>}
         </span>
         {l.curto && <span className={cn("block text-muted-foreground text-sm", !aberto && "truncate")}>{texto}</span>}
-      </button>
+      </div>
       <span className={cn("text-muted-foreground text-sm tabular-nums leading-6 whitespace-nowrap", vencidoHaMuito && "font-semibold text-foreground")}>
         {prazoCurto(linha, agora)}
       </span>
