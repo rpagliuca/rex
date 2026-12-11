@@ -171,7 +171,7 @@ export function Lembretes() {
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-semibold text-xl">Lembretes</h1>
         <Button variant="outline" onClick={() => setCriando((c) => !c)}>
-          {criando ? "Fechar" : "+ Lembrar de…"}
+          {criando ? "Fechar" : "+ Novo lembrete"}
         </Button>
       </div>
       {criando && <NovoLembrete />}
