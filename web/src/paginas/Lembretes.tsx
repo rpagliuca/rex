@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
+import { Calendar1, CalendarDays, CalendarRange, Clock3, type LucideIcon, Repeat, SunMedium } from "lucide-react"
 
 import {
   type AlteracaoLembrete,
@@ -103,7 +104,19 @@ function ordemDasOrganizacoes(lembretes: Lembrete[], conhecidas: string[]): stri
   return [...conhecidas.filter((o) => presentes.has(o)), ...[...presentes].filter((o) => !conhecidas.includes(o)).sort()]
 }
 
-const glifoDaPrecisao: Record<PrecisaoLembrete, string> = { hora: "◷", turno: "◐", dia: "●", semana: "▭", fim_de_semana: "▭", mes: "▦" }
+// Ícones do mesmo traço e tamanho: o tipo do prazo lido de relance, sem cor.
+const iconeDaPrecisao: Record<PrecisaoLembrete, LucideIcon> = {
+  hora: Clock3,
+  turno: SunMedium,
+  dia: Calendar1,
+  semana: CalendarRange,
+  fim_de_semana: CalendarRange,
+  mes: CalendarDays,
+}
+
+function Glifo({ icone: Icone }: { icone: LucideIcon }) {
+  return <Icone aria-hidden className="inline size-3.5 shrink-0" strokeWidth={1.75} />
+}
 
 // Filtro da matriz: uma organização, um horizonte ou os dois (uma célula).
 type Filtro = { organizacao?: string; horizonte?: Horizonte }
@@ -315,12 +328,20 @@ function Matriz({
 function LegendaDosGlifos() {
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-xs">
-      <span>◷ hora marcada</span>
-      <span>◐ turno</span>
-      <span>● dia</span>
-      <span>▭ semana</span>
-      <span>▦ mês</span>
-      <span>↻ recorrente</span>
+      {(
+        [
+          [Clock3, "hora marcada"],
+          [SunMedium, "turno"],
+          [Calendar1, "dia"],
+          [CalendarRange, "semana"],
+          [CalendarDays, "mês"],
+          [Repeat, "recorrente"],
+        ] as const
+      ).map(([icone, nome]) => (
+        <span key={nome} className="inline-flex items-center gap-1">
+          <Glifo icone={icone} /> {nome}
+        </span>
+      ))}
       <span>×N ocorrências vencidas da série</span>
     </p>
   )
@@ -446,8 +467,8 @@ function LinhaDoLembrete({
       ) : (
         <span />
       )}
-      <span className="text-center text-muted-foreground text-sm leading-6" title={l.recorrencia ? descreverRecorrencia(l) : l.precisao}>
-        {l.serie ? "↻" : glifoDaPrecisao[l.precisao]}
+      <span className="flex h-6 items-center justify-center text-muted-foreground" title={l.recorrencia ? descreverRecorrencia(l) : l.precisao}>
+        <Glifo icone={l.serie ? Repeat : iconeDaPrecisao[l.precisao]} />
       </span>
       <button type="button" onClick={abrir} className="min-w-0 text-left" aria-expanded={aberto}>
         <span className="block font-medium">
@@ -480,7 +501,9 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
         <span className="font-mono">{l.id}</span>
         <span>{descreverQuando(l)}</span>
         {l.precisao === "hora" && <span>{nomesDoAviso[l.aviso_max]}</span>}
-        {l.recorrencia && <span title={l.serie ? `série de ${l.serie}` : undefined}>↻ {descreverRecorrencia(l)}</span>}
+        {l.recorrencia && <span className="inline-flex items-center gap-1" title={l.serie ? `série de ${l.serie}` : undefined}>
+            <Glifo icone={Repeat} /> {descreverRecorrencia(l)}
+          </span>}
         {l.atrasado && l.status === "disparado" && <span>tocou atrasado</span>}
         {l.adiamentos > 0 && <span>adiado {l.adiamentos}×</span>}
         {l.tarefa && (
