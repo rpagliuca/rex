@@ -161,6 +161,11 @@ type Adiamento struct {
 	// série): proximo_turno vai para o início do turno seguinte, amanha para a mesma hora no dia
 	// seguinte e proxima_semana para a mesma hora sete dias depois.
 	Para *AdiamentoPara `json:"para,omitempty"`
+
+	// Precisao Só com ate: a nova precisão desta ocorrência, e o lembrete vai para o início da janela
+	// dela que contém ate (basta que a janela não tenha acabado). Num recorrente vale só para
+	// esta ocorrência: a série e as próximas ocorrências seguem com a precisão da série.
+	Precisao *PrecisaoLembrete `json:"precisao,omitempty"`
 }
 
 // AdiamentoPara proximo_turno: o turno seguinte ao da hora marcada (ou do agora, se ela já passou), e o

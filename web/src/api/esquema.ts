@@ -1776,6 +1776,11 @@ export interface components {
              * @enum {string}
              */
             para?: "proximo_turno" | "amanha" | "proxima_semana";
+            /** @description Só com ate: a nova precisão desta ocorrência, e o lembrete vai para o início da janela
+             *     dela que contém ate (basta que a janela não tenha acabado). Num recorrente vale só para
+             *     esta ocorrência: a série e as próximas ocorrências seguem com a precisão da série.
+             *      */
+            precisao?: components["schemas"]["PrecisaoLembrete"];
         };
         Voz: {
             /** @description Sessão (S-0001) */

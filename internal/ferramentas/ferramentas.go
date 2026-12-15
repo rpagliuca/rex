@@ -1015,10 +1015,11 @@ type FiltroDeLembretes struct {
 }
 
 type AdiamentoDeLembrete struct {
-	Id      string `json:"id" jsonschema:"lembrete, como L-0001"`
-	Minutos int    `json:"minutos,omitempty" jsonschema:"quantos minutos depois da hora marcada (ou do agora, se ela já passou)"`
-	Ate     string `json:"ate,omitempty" jsonschema:"ou a nova hora, em RFC 3339 com fuso"`
-	Para    string `json:"para,omitempty" jsonschema:"ou proximo_turno (vira lembrete de turno), amanha (vira lembrete de dia) ou proxima_semana (vira lembrete de semana), contados da hora marcada (ou do agora, se ela já passou)"`
+	Id       string `json:"id" jsonschema:"lembrete, como L-0001"`
+	Minutos  int    `json:"minutos,omitempty" jsonschema:"quantos minutos depois da hora marcada (ou do agora, se ela já passou)"`
+	Ate      string `json:"ate,omitempty" jsonschema:"ou a nova hora, em RFC 3339 com fuso"`
+	Precisao string `json:"precisao,omitempty" jsonschema:"só com ate: nova precisão desta ocorrência (turno, dia, semana, fim_de_semana ou mes); o lembrete vai para o início da janela que contém ate. Num recorrente vale só para esta ocorrência: a série segue com a dela"`
+	Para     string `json:"para,omitempty" jsonschema:"ou proximo_turno (vira lembrete de turno), amanha (vira lembrete de dia) ou proxima_semana (vira lembrete de semana), contados da hora marcada (ou do agora, se ela já passou)"`
 	// MesmoNaJanela libera o adiamento de um lembrete de semana ou mês que ainda vale.
 	MesmoNaJanela bool `json:"mesmo_na_janela,omitempty" jsonschema:"true só quando o usuário pediu para adiar este lembrete de semana, fim de semana ou mês pelo nome, com a janela ainda aberta"`
 }
@@ -1215,6 +1216,10 @@ func (f *Ferramentas) adiarLembrete(ctx context.Context, _ *mcp.CallToolRequest,
 	if in.Para != "" {
 		para := api.AdiamentoPara(in.Para)
 		a.Para = &para
+	}
+	if in.Precisao != "" {
+		p := api.PrecisaoLembrete(in.Precisao)
+		a.Precisao = &p
 	}
 	if !in.MesmoNaJanela {
 		var atual api.Lembrete
