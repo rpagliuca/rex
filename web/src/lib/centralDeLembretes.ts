@@ -3,14 +3,15 @@ import type { Lembrete } from "@/api/cliente"
 // A central de lembretes agrupa pelo prazo (quando o lembrete vence), não pela precisão: o que
 // venceu sem confirmação, o que está em curso (a janela de turno, dia, semana ou mês já começou e
 // ainda vale), e, do que ainda não começou, o que vence até o fim do turno atual, até a meia-noite,
-// nos próximos 7 dias e até o fim do mês. O que vence depois fica fora da matriz, em "Mais adiante".
-export type Horizonte = "vencido" | "curso" | "turno" | "hoje" | "semana" | "mes" | "adiante"
+// até a meia-noite de amanhã, nos próximos 7 dias e até o fim do mês. O que vence depois fica fora da matriz, em "Mais adiante".
+export type Horizonte = "vencido" | "curso" | "turno" | "hoje" | "amanha" | "semana" | "mes" | "adiante"
 
 export const horizontesDaMatriz: { id: Exclude<Horizonte, "adiante">; nome: string }[] = [
   { id: "vencido", nome: "Vencidos" },
   { id: "curso", nome: "Em curso" },
   { id: "turno", nome: "Turno" },
   { id: "hoje", nome: "Hoje" },
+  { id: "amanha", nome: "Amanhã" },
   { id: "semana", nome: "7 dias" },
   { id: "mes", nome: "Mês" },
 ]
@@ -35,6 +36,9 @@ export function horizonteDe(l: Lembrete, agora: Date): Horizonte {
   const meiaNoite = new Date(agora)
   meiaNoite.setHours(24, 0, 0, 0)
   if (vence <= meiaNoite) return "hoje"
+  const fimDeAmanha = new Date(meiaNoite)
+  fimDeAmanha.setDate(fimDeAmanha.getDate() + 1)
+  if (vence <= fimDeAmanha) return "amanha"
   const seteDias = new Date(meiaNoite)
   seteDias.setDate(seteDias.getDate() + 7)
   if (vence <= seteDias) return "semana"
