@@ -68,14 +68,15 @@ type serieDoLembrete struct {
 	ocorrencia  int
 	serie       int64
 	seguinte    sql.NullInt64
+	precisao    sql.NullString // precisão da série, quando a desta ocorrência foi trocada só para ela
 }
 
 func lerSerie(c consultor, n int64) (serieDoLembrete, bool, error) {
 	var s serieDoLembrete
 	var rec, inicio sql.NullString
 	var serie sql.NullInt64
-	err := c.QueryRow(`SELECT recorrencia, intervalo, serie_inicio, ocorrencia, serie_id, seguinte_id FROM lembretes WHERE id = ?`, n).
-		Scan(&rec, &s.intervalo, &inicio, &s.ocorrencia, &serie, &s.seguinte)
+	err := c.QueryRow(`SELECT recorrencia, intervalo, serie_inicio, ocorrencia, serie_id, seguinte_id, precisao_da_serie FROM lembretes WHERE id = ?`, n).
+		Scan(&rec, &s.intervalo, &inicio, &s.ocorrencia, &serie, &s.seguinte, &s.precisao)
 	if err != nil || !rec.Valid {
 		return s, false, err
 	}
@@ -98,14 +99,19 @@ func (s *Servidor) gerarSeguinte(tx *sql.Tx, quem string, x api.Lembrete) error 
 	if err != nil || !recorrente || serie.seguinte.Valid {
 		return err
 	}
+	// A precisão das próximas é a da série, mesmo que esta ocorrência tenha sido trocada só para ela.
+	precisao := x.Precisao
+	if serie.precisao.Valid {
+		precisao = api.PrecisaoLembrete(serie.precisao.String)
+	}
 	agora := s.agora()
 	k := serie.ocorrencia + 1
 	var quando time.Time
 	for {
 		quando = avancar(serie.inicio, serie.recorrencia, k*serie.intervalo)
-		inicio, fim := s.turnos().janela(x.Precisao, quando)
+		inicio, fim := s.turnos().janela(precisao, quando)
 		quando = inicio
-		if (x.Precisao == api.PrecisaoHora && quando.After(agora)) || (x.Precisao != api.PrecisaoHora && fim.After(agora)) {
+		if (precisao == api.PrecisaoHora && quando.After(agora)) || (precisao != api.PrecisaoHora && fim.After(agora)) {
 			break
 		}
 		k++
@@ -121,7 +127,7 @@ func (s *Servidor) gerarSeguinte(tx *sql.Tx, quem string, x api.Lembrete) error 
 	if x.Curto != nil {
 		curto = *x.Curto
 	}
-	fim, fimUTC, err := s.fimDoLembrete(x.Precisao, quando, nil)
+	fim, fimUTC, err := s.fimDoLembrete(precisao, quando, nil)
 	if err != nil {
 		return err
 	}
@@ -129,7 +135,7 @@ func (s *Servidor) gerarSeguinte(tx *sql.Tx, quem string, x api.Lembrete) error 
 	res, err := tx.Exec(`INSERT INTO lembretes (texto, curto, quando, quando_utc, precisao, organizacao, tarefa_id, requisito_id, autor,
 		criado_em, atualizado_em, recorrencia, intervalo, serie_inicio, ocorrencia, serie_id, fim, fim_utc, aviso_max)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, x.Texto, curto, quando.Format(time.RFC3339), utc(quando),
-		string(x.Precisao), x.Organizacao, tarefa, requisito, quem, momento, momento,
+		string(precisao), x.Organizacao, tarefa, requisito, quem, momento, momento,
 		string(serie.recorrencia), serie.intervalo, serie.inicio.Format(time.RFC3339), k, serie.serie, fim, fimUTC, x.AvisoMax)
 	if err != nil {
 		return err
@@ -142,6 +148,6 @@ func (s *Servidor) gerarSeguinte(tx *sql.Tx, quem string, x api.Lembrete) error 
 		return err
 	}
 	return s.registrarEvento(tx, quem, idLembrete(novo), "lembrete_criado", map[string]any{
-		"quando": quando.Format(time.RFC3339), "precisao": x.Precisao, "serie": idLembrete(serie.serie), "anterior": x.Id,
+		"quando": quando.Format(time.RFC3339), "precisao": precisao, "serie": idLembrete(serie.serie), "anterior": x.Id,
 	})
 }

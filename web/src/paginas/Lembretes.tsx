@@ -581,18 +581,13 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
 }
 
 // "Alterar data": os destinos contados do agora, separados em antecipar e adiar pelo prazo atual.
-// Fora de série, o lembrete vira da precisão do destino; numa série a precisão fica (mudá-la
-// reancoraria a série), então só aparecem os destinos da mesma precisão. Na hora marcada, +10 min e +1 h continuam à mão.
+// O lembrete vira da precisão do destino. Fora de série, pela alteração; numa série, pelo adiamento
+// com ate e precisao, que vale só para esta ocorrência (a série segue com a precisão e a âncora dela). Na hora marcada, +10 min e +1 h continuam à mão.
 function AlterarData({ lembrete: l, ocupado, outra }: { lembrete: Lembrete; ocupado: boolean; outra: () => void }) {
   const alterar = useAlterarLembrete()
   const adiar = useAdiarLembrete()
   const agora = new Date()
-  // Numa série a precisão fica: só servem os destinos da mesma precisão (os outros cairiam na janela
-  // da precisão da série, não na do botão).
-  const daSerie = (d: Destino) => !l.recorrencia || d.precisao === l.precisao
-  const separados = separar(l, agora)
-  const antecipar = separados.antecipar.filter(daSerie)
-  const depois = separados.adiar.filter(daSerie)
+  const { antecipar, adiar: depois } = separar(l, agora)
   const minutos = l.precisao === "hora" ? [10, 60] : []
   const ocupadoAqui = ocupado || alterar.isPending || adiar.isPending
   const erro = alterar.error ?? adiar.error
@@ -601,7 +596,7 @@ function AlterarData({ lembrete: l, ocupado, outra }: { lembrete: Lembrete; ocup
     const meio = new Date((d.quando.getTime() + d.fim.getTime()) / 2)
     if (l.recorrencia) {
       const ate = new Date(Math.max(meio.getTime(), agora.getTime() + 60_000))
-      adiar.mutate({ id: l.id, ate: ate.toISOString() })
+      adiar.mutate({ id: l.id, ate: ate.toISOString(), precisao: d.precisao })
     } else alterar.mutate({ id: l.id, precisao: d.precisao, quando: meio.toISOString() })
   }
   const grupo = (titulo: string, itens: ReactNode) => (
@@ -636,9 +631,7 @@ function AlterarData({ lembrete: l, ocupado, outra }: { lembrete: Lembrete; ocup
           <Button size="sm" variant="ghost" disabled={ocupadoAqui} onClick={outra}>
             Outra data…
           </Button>
-          {l.recorrencia && (
-            <span className="ml-2 text-muted-foreground text-xs">Série: só destinos da mesma precisão; outra data reancora a série.</span>
-          )}
+          {l.recorrencia && <span className="ml-2 text-muted-foreground text-xs">Na série, só esta ocorrência muda; outra data reancora a série.</span>}
         </div>
       </div>
       {erro && <p className="text-destructive text-sm">{erro.message}</p>}

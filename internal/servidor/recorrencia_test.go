@@ -166,3 +166,44 @@ func TestTornarRecorrente(t *testing.T) {
 }
 
 func de[T any](v T) *T { return &v }
+
+// Antecipar para hoje uma ocorrência de série de mês troca a precisão só dela: a série segue de mês,
+// com a mesma âncora, e a próxima ocorrência nasce de mês.
+func TestPrecisaoSoDaOcorrencia(t *testing.T) {
+	a := novoAmbiente(t)
+	fuso := time.FixedZone("-03", -3*3600)
+	agora := a.relogio(time.Date(2026, 12, 15, 15, 0, 0, 0, fuso))
+	mensal := api.RecorrenciaMensal
+	mes, dia := api.PrecisaoMes, api.PrecisaoDia
+
+	var l api.Lembrete
+	a.chamar("POST", "/lembretes", "", api.NovoLembrete{Texto: "revisar acessos", Quando: time.Date(2027, 2, 10, 12, 0, 0, 0, fuso),
+		Precisao: &mes, Recorrencia: &mensal, Organizacao: "Exemplo"}, 201, &l)
+
+	// precisao sem ate é recusada
+	a.chamar("POST", "/lembretes/"+l.Id+"/adiamento", "", api.Adiamento{Precisao: &dia, Para: ptrPara(api.Amanha)}, 400, nil)
+
+	// Para hoje: o começo do dia já passou, mas a janela não acabou.
+	ate := agora.Add(time.Minute)
+	a.chamar("POST", "/lembretes/"+l.Id+"/adiamento", "", api.Adiamento{Ate: &ate, Precisao: &dia}, 200, &l)
+	if l.Precisao != dia || l.Fim == nil || l.Fim.Format("2006-01-02") != "2026-12-16" || *l.Recorrencia != mensal {
+		t.Fatalf("antecipado inesperado: %+v", l)
+	}
+
+	// Confirmada, a próxima é a de março, de mês (a âncora não mudou).
+	a.chamar("POST", "/lembretes/"+l.Id+"/confirmacao", "", nil, 200, &l)
+	if l.Seguinte == nil {
+		t.Fatalf("sem seguinte: %+v", l)
+	}
+	var s api.Lembrete
+	a.chamar("GET", "/lembretes/"+*l.Seguinte, "", nil, 200, &s)
+	if s.Precisao != mes || s.Quando.Format("2006-01") != "2027-03" {
+		t.Fatalf("seguinte inesperado: %s %s", s.Precisao, s.Quando.Format(time.RFC3339))
+	}
+
+	// Janela que já acabou é recusada.
+	ontem := agora.AddDate(0, 0, -1)
+	a.chamar("POST", "/lembretes/"+s.Id+"/adiamento", "", api.Adiamento{Ate: &ontem, Precisao: &dia}, 400, nil)
+}
+
+func ptrPara(p api.AdiamentoPara) *api.AdiamentoPara { return &p }

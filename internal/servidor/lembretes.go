@@ -511,6 +511,7 @@ func (s *Servidor) AlterarLembrete(w http.ResponseWriter, r *http.Request, id ap
 			definir("recorrencia", string(*recorrencia))
 			definir("intervalo", intervalo)
 			definir("serie_inicio", quando.Format(time.RFC3339))
+			definir("precisao_da_serie", nil) // a precisão desta ocorrência passa a ser a da série
 			definir("ocorrencia", 0)
 			if atual.Serie == nil {
 				definir("serie_id", n)
@@ -588,16 +589,38 @@ func (s *Servidor) AdiarLembrete(w http.ResponseWriter, r *http.Request, id api.
 		default:
 			return falha(http.StatusBadRequest, "informe ate, minutos (pelo menos 1) ou para")
 		}
-		if !quando.After(s.agora()) {
-			return falha(http.StatusBadRequest, "a nova hora precisa estar no futuro: %s", quando.Format(time.RFC3339))
+		// Precisão nova só desta ocorrência: o lembrete vai para o início da janela que contém ate.
+		precisaoDaSerie := ""
+		if adiamento.Precisao != nil {
+			if adiamento.Ate == nil {
+				return falha(http.StatusBadRequest, "precisao só vale junto com ate")
+			}
+			precisao = *adiamento.Precisao
+			var err error
+			if quando, err = s.marcar(precisao, quando); err != nil {
+				return err
+			}
+			if atual.Recorrencia != nil && *atual.Recorrencia != "" && precisao != atual.Precisao {
+				precisaoDaSerie = string(atual.Precisao)
+			}
 		}
 		// A janela vai junto: o fim volta ao padrão da precisão a partir da nova hora.
 		fim, fimUTC, err := s.fimDoLembrete(precisao, quando, nil)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE lembretes SET status = ?, quando = ?, quando_utc = ?, precisao = ?, fim = ?, fim_utc = ?, adiamentos = adiamentos + 1, atualizado_em = ? WHERE id = ?`,
-			string(api.Adiado), quando.Format(time.RFC3339), utc(quando), string(precisao), fim, fimUTC, s.momento(), n); err != nil {
+		// Na hora marcada, a nova hora precisa estar no futuro; numa janela, basta que ela não tenha
+		// acabado (antecipar para hoje põe o lembrete no começo do dia, que pode já ter passado).
+		if precisao == api.PrecisaoHora || adiamento.Precisao == nil {
+			if !quando.After(s.agora()) {
+				return falha(http.StatusBadRequest, "a nova hora precisa estar no futuro: %s", quando.Format(time.RFC3339))
+			}
+		} else if _, fimDaJanela := s.turnos().janela(precisao, quando); !fimDaJanela.After(s.agora()) {
+			return falha(http.StatusBadRequest, "a janela escolhida já acabou: %s", fimDaJanela.Format(time.RFC3339))
+		}
+		if _, err := tx.Exec(`UPDATE lembretes SET status = ?, quando = ?, quando_utc = ?, precisao = ?, fim = ?, fim_utc = ?, adiamentos = adiamentos + 1, atualizado_em = ?,
+			precisao_da_serie = COALESCE(precisao_da_serie, NULLIF(?, '')) WHERE id = ?`,
+			string(api.Adiado), quando.Format(time.RFC3339), utc(quando), string(precisao), fim, fimUTC, s.momento(), precisaoDaSerie, n); err != nil {
 			return err
 		}
 		dados := map[string]any{"quando": quando.Format(time.RFC3339)}
