@@ -278,7 +278,7 @@ function Matriz({
   }
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(4rem,auto)_repeat(5,minmax(0,1fr))] gap-1.5">
+      <div className="grid grid-cols-[minmax(4rem,auto)_repeat(6,minmax(0,1fr))] gap-1.5">
         <span />
         {horizontesDaMatriz.map((h) => (
           <button
