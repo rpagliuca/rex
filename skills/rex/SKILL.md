@@ -106,6 +106,11 @@ custa nada; um agente que se encerrou sozinho obriga a subir outro e reler tudo.
 
 1. Escreva no journal e persista-o (commit só da pasta da sessão e push; se o push for recusado,
    `git pull --rebase` e push de novo; commits sem assinatura, se a máquina não tiver como assinar).
+   O commit leva **a pasta inteira** (`git add S-0001`), não só o `journal.md`: arquivos baixados,
+   leituras e scripts da sessão também são o registro dela. Arquivo da sessão que foi parar fora da
+   pasta (na raiz do `rex-journals`, por exemplo) é movido para ela antes do commit. Ao encerrar,
+   `git status --porcelain S-0001` tem que sair vazio (2026-12-15: ~180 arquivos de 15 sessões
+   encerradas tinham ficado fora do git).
 2. **Por último**, mande ao usuário a entrega ou o bloqueio, curto: o que ficou feito, o que falta e o
    que precisa dele (perguntas numeradas, alternativas em letras, autocontidas). Se uma ferramenta
    pediu aprovação e não havia quem respondesse, diga exatamente o que ele precisa fazer.
