@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Plus } from "lucide-react"
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom"
 
@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tarefa } from "@/paginas/Tarefa"
 import { Tarefas } from "@/paginas/Tarefas"
+import { horizonteDe, linhasDe, semOcorrenciasSeguintes } from "@/lib/centralDeLembretes"
 import { cn } from "@/lib/utils"
 
 const aba = ({ isActive }: { isActive: boolean }) =>
@@ -29,7 +30,14 @@ const aba = ({ isActive }: { isActive: boolean }) =>
 export default function App() {
   const templates = useTemplates()
   const devidos = (templates.data ?? []).filter((t) => t.devido).length
-  const tocando = (useLembretes().data ?? []).filter((l) => l.status === "disparado").length
+  // Só os vencidos, contados como na coluna Vencidos da central (as ocorrências vencidas de uma série
+  // são uma linha); o que está na janela ainda vale e não conta. Vai também no título da aba.
+  const agora = new Date()
+  const lembretes = semOcorrenciasSeguintes(useLembretes().data ?? [], agora)
+  const vencidos = linhasDe(lembretes.filter((l) => horizonteDe(l, agora) === "vencido"), agora).length
+  useEffect(() => {
+    document.title = vencidos > 0 ? `(${vencidos}) rex` : "rex"
+  }, [vencidos])
   return (
     <div className="mx-auto max-w-4xl px-4 py-4">
       <nav className="mb-6 flex flex-wrap items-center gap-1 border-b pb-3">
@@ -44,9 +52,9 @@ export default function App() {
         </NavLink>
         <NavLink to="/lembretes" className={aba}>
           Lembretes
-          {tocando > 0 && (
-            <span className="ml-1.5 rounded-full bg-tom-perigo px-1.5 text-tom-perigo-fg text-xs font-medium" title={`${tocando} tocando agora`}>
-              {tocando}
+          {vencidos > 0 && (
+            <span className="ml-1.5 rounded-full bg-tom-perigo px-1.5 text-tom-perigo-fg text-xs font-medium" title={`${vencidos} vencidos`}>
+              {vencidos}
             </span>
           )}
         </NavLink>
