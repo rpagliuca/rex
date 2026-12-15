@@ -66,3 +66,16 @@ export function linhasDe(lembretes: Lembrete[], agora: Date): Linha[] {
   }
   return linhas
 }
+
+// De cada série recorrente fica só o que pede atenção: as ocorrências vencidas (que viram a linha
+// "×N" em Vencidos) e a próxima em aberto, na coluna do prazo dela. As seguintes, já criadas, somem
+// até chegar a vez delas.
+export function semOcorrenciasSeguintes(lembretes: Lembrete[], agora: Date): Lembrete[] {
+  const proxima = new Map<string, Lembrete>()
+  for (const l of lembretes) {
+    if (!l.serie || horizonteDe(l, agora) === "vencido") continue
+    const atual = proxima.get(l.serie)
+    if (!atual || venceEm(l) < venceEm(atual)) proxima.set(l.serie, l)
+  }
+  return lembretes.filter((l) => !l.serie || horizonteDe(l, agora) === "vencido" || proxima.get(l.serie) === l)
+}
