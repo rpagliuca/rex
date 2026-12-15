@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { Calendar1, CalendarDays, CalendarRange, Clock3, type LucideIcon, Repeat, SunMedium } from "lucide-react"
+import { Calendar1, CalendarDays, CalendarRange, ChevronDown, Clock3, type LucideIcon, Repeat, SunMedium } from "lucide-react"
 
 import {
   type AlteracaoLembrete,
@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { diasVencido, type Horizonte, horizonteDe, horizontesDaMatriz, type Linha, linhasDe, semOcorrenciasSeguintes, venceEm } from "@/lib/centralDeLembretes"
+import { type Destino, separar } from "@/lib/novaData"
 import { cn } from "@/lib/utils"
 
 const formatoDaHora = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
@@ -506,12 +507,12 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
   const l = linha.lembrete
   const n = linha.ids.length
   const confirmar = useConfirmarLembrete()
-  const adiar = useAdiarLembrete()
   const cancelar = useCancelarLembrete()
   const [editando, setEditando] = useState(false)
+  const [mudandoData, setMudandoData] = useState(false)
   const ativo = l.status !== "confirmado" && l.status !== "cancelado"
-  const erro = confirmar.error ?? adiar.error ?? cancelar.error
-  const ocupado = confirmar.isPending || adiar.isPending || cancelar.isPending
+  const erro = confirmar.error ?? cancelar.error
+  const ocupado = confirmar.isPending || cancelar.isPending
   // Várias ocorrências vencidas da série: a próxima já está na coluna dela, então aqui só se
   // dispensam (uma vencida só segue com as ações normais: pode ser um boleto ainda a pagar).
   const perdida = n > 1 && !!l.serie && venceEm(l) <= new Date()
@@ -556,24 +557,8 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
           <Button size="sm" disabled={ocupado} onClick={() => linha.ids.forEach((i) => confirmar.mutate(i))}>
             {n > 1 ? `Confirmar os ${n}` : "Confirmar"}
           </Button>
-          {l.precisao === "hora" && (
-            <>
-              <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, minutos: 10 })}>
-                +10 min
-              </Button>
-              <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, minutos: 60 })}>
-                +1 h
-              </Button>
-            </>
-          )}
-          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, para: "proximo_turno" })}>
-            Próximo turno
-          </Button>
-          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, para: "amanha" })}>
-            Amanhã
-          </Button>
-          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adiar.mutate({ id: l.id, para: "proxima_semana" })}>
-            Próxima semana
+          <Button size="sm" variant="outline" aria-expanded={mudandoData} onClick={() => setMudandoData((m) => !m)}>
+            Alterar data <ChevronDown className={cn("size-3.5 transition-transform", mudandoData && "rotate-180")} />
           </Button>
           <Button size="sm" variant="outline" onClick={() => setEditando(true)}>
             Editar
@@ -584,10 +569,79 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
           </Button>
         </div>
       )}
+      {ativo && !perdida && !editando && mudandoData && (
+        <AlterarData lembrete={l} ocupado={ocupado} outra={() => (setMudandoData(false), setEditando(true))} />
+      )}
       {n > 1 && ativo && !perdida && !editando && (
         <p className="text-muted-foreground text-xs">Adiar, editar e cancelar valem para a ocorrência mais recente; as outras {n - 1} seguem vencidas.</p>
       )}
       {erro && <p className="text-destructive">{erro.message}</p>}
+    </div>
+  )
+}
+
+// "Alterar data": os destinos contados do agora, separados em antecipar e adiar pelo prazo atual.
+// Fora de série, o lembrete vira da precisão do destino; numa série a precisão fica (mudá-la
+// reancoraria a série), então só aparecem os destinos da mesma precisão. Na hora marcada, +10 min e +1 h continuam à mão.
+function AlterarData({ lembrete: l, ocupado, outra }: { lembrete: Lembrete; ocupado: boolean; outra: () => void }) {
+  const alterar = useAlterarLembrete()
+  const adiar = useAdiarLembrete()
+  const agora = new Date()
+  // Numa série a precisão fica: só servem os destinos da mesma precisão (os outros cairiam na janela
+  // da precisão da série, não na do botão).
+  const daSerie = (d: Destino) => !l.recorrencia || d.precisao === l.precisao
+  const separados = separar(l, agora)
+  const antecipar = separados.antecipar.filter(daSerie)
+  const depois = separados.adiar.filter(daSerie)
+  const minutos = l.precisao === "hora" ? [10, 60] : []
+  const ocupadoAqui = ocupado || alterar.isPending || adiar.isPending
+  const erro = alterar.error ?? adiar.error
+  const mover = (d: Destino) => {
+    // um instante no meio da janela: o servidor põe o lembrete no início dela
+    const meio = new Date((d.quando.getTime() + d.fim.getTime()) / 2)
+    if (l.recorrencia) {
+      const ate = new Date(Math.max(meio.getTime(), agora.getTime() + 60_000))
+      adiar.mutate({ id: l.id, ate: ate.toISOString() })
+    } else alterar.mutate({ id: l.id, precisao: d.precisao, quando: meio.toISOString() })
+  }
+  const grupo = (titulo: string, itens: ReactNode) => (
+    <div className="grid grid-cols-[5.5rem_1fr] items-start gap-2">
+      <span className="pt-1.5 font-medium text-muted-foreground text-xs uppercase tracking-wide">{titulo}</span>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">{itens}</div>
+    </div>
+  )
+  const botao = (d: Destino) => (
+    <Button key={d.id} size="sm" variant="outline" disabled={ocupadoAqui} onClick={() => mover(d)}>
+      {d.nome}
+    </Button>
+  )
+  return (
+    <div className="space-y-2 rounded-md border p-2.5">
+      {antecipar.length > 0 && grupo("Antecipar", antecipar.map(botao))}
+      {minutos.length + depois.length > 0 &&
+        grupo(
+          "Adiar",
+          <>
+            {minutos.map((m) => (
+              <Button key={m} size="sm" variant="outline" disabled={ocupadoAqui} onClick={() => adiar.mutate({ id: l.id, minutos: m })}>
+                {m === 10 ? "+10 min" : "+1 h"}
+              </Button>
+            ))}
+            {depois.map(botao)}
+          </>,
+        )}
+      <div className="grid grid-cols-[5.5rem_1fr] gap-2">
+        <span />
+        <div>
+          <Button size="sm" variant="ghost" disabled={ocupadoAqui} onClick={outra}>
+            Outra data…
+          </Button>
+          {l.recorrencia && (
+            <span className="ml-2 text-muted-foreground text-xs">Série: só destinos da mesma precisão; outra data reancora a série.</span>
+          )}
+        </div>
+      </div>
+      {erro && <p className="text-destructive text-sm">{erro.message}</p>}
     </div>
   )
 }
