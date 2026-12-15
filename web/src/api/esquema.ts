@@ -882,6 +882,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lembretes/{id}/sessao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Leva o lembrete a um agente, sem mudar o status do lembrete. Se a tarefa ligada a ele já tem
+         *     sessão ativa, escreve o contexto do lembrete no agente dessa sessão (só `instrucao` vale do
+         *     pedido; recusa com 409 se o agente está numa tela de permissão). Senão, sobe um agente na
+         *     tarefa ligada ou, sem ela, numa tarefa nova criada com o texto, a organização e o requisito do
+         *     lembrete, que passa a ficar ligado a ela; medição de RAM e `forcar` como em lancarAgente. Nos
+         *     dois casos o agente recebe o contexto (texto, janela, adiamentos, quem criou, tarefa com o
+         *     resumo, requisito) e a orientação de acompanhar o lembrete e sugerir ao usuário confirmá-lo
+         *     ou deixá-lo aberto; a `instrucao` do pedido vem depois.
+         *      */
+        post: operations["iniciarSessaoDoLembrete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessoes/{id}/espera": {
         parameters: {
             query?: never;
@@ -1388,6 +1415,8 @@ export interface components {
             nome?: string;
             /** @description Sobe mesmo com menos RAM disponível que o mínimo; só depois de o usuário confirmar */
             forcar?: boolean;
+            /** @description Sobe o agente confinado numa VM própria (comando_na_vm do lançador); padrão: no host */
+            na_vm?: boolean;
         };
         Recursos: {
             /** Format: date-time */
@@ -1463,6 +1492,8 @@ export interface components {
             modelos: string[];
             esforcos: string[];
             modelo_padrao: string;
+            /** @description Esta instalação sabe subir agentes numa VM (na_vm no pedido) */
+            na_vm?: boolean;
             esforco_padrao?: string;
         };
         Sessao: {
@@ -3490,6 +3521,35 @@ export interface operations {
                     "application/json": components["schemas"]["Lembrete"];
                 };
             };
+            404: components["responses"]["Erro"];
+            409: components["responses"]["Erro"];
+        };
+    };
+    iniciarSessaoDoLembrete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoDeLancamento"];
+            };
+        };
+        responses: {
+            /** @description Tarefa em andamento; o agente está subindo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tarefa"];
+                };
+            };
+            400: components["responses"]["Erro"];
             404: components["responses"]["Erro"];
             409: components["responses"]["Erro"];
         };

@@ -1088,6 +1088,34 @@ paths:
               schema: { $ref: '#/components/schemas/Lembrete' }
         '404': { $ref: '#/components/responses/Erro' }
         '409': { $ref: '#/components/responses/Erro' }
+  /lembretes/{id}/sessao:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: iniciarSessaoDoLembrete
+      description: |
+        Leva o lembrete a um agente, sem mudar o status do lembrete. Se a tarefa ligada a ele já tem
+        sessão ativa, escreve o contexto do lembrete no agente dessa sessão (só `instrucao` vale do
+        pedido; recusa com 409 se o agente está numa tela de permissão). Senão, sobe um agente na
+        tarefa ligada ou, sem ela, numa tarefa nova criada com o texto, a organização e o requisito do
+        lembrete, que passa a ficar ligado a ela; medição de RAM e `forcar` como em lancarAgente. Nos
+        dois casos o agente recebe o contexto (texto, janela, adiamentos, quem criou, tarefa com o
+        resumo, requisito) e a orientação de acompanhar o lembrete e sugerir ao usuário confirmá-lo
+        ou deixá-lo aberto; a `instrucao` do pedido vem depois.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PedidoDeLancamento' }
+      responses:
+        '200':
+          description: Tarefa em andamento; o agente está subindo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tarefa' }
+        '400': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '409': { $ref: '#/components/responses/Erro' }
   /sessoes/{id}/espera:
     parameters:
       - $ref: '#/components/parameters/Id'
