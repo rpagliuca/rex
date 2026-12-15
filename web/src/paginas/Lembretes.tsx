@@ -23,7 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { diasVencido, type Horizonte, horizonteDe, horizontesDaMatriz, type Linha, linhasDe, venceEm } from "@/lib/centralDeLembretes"
+import { diasVencido, type Horizonte, horizonteDe, horizontesDaMatriz, type Linha, linhasDe, semOcorrenciasSeguintes, venceEm } from "@/lib/centralDeLembretes"
 import { cn } from "@/lib/utils"
 
 const formatoDaHora = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
@@ -146,7 +146,7 @@ export function Lembretes() {
   const [aberto, setAberto] = useState<string | undefined>(id)
   const [criando, setCriando] = useState(false)
 
-  const lista = pendentes.data ?? []
+  const lista = semOcorrenciasSeguintes(pendentes.data ?? [], agora)
   const orgs = ordemDasOrganizacoes(lista, (organizacoes.data ?? []).map((o) => o.nome))
   const horizonte = (l: Lembrete) => horizonteDe(l, agora)
   const contar = (org?: string, h?: Horizonte) =>
@@ -512,6 +512,9 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
   const ativo = l.status !== "confirmado" && l.status !== "cancelado"
   const erro = confirmar.error ?? adiar.error ?? cancelar.error
   const ocupado = confirmar.isPending || adiar.isPending || cancelar.isPending
+  // Várias ocorrências vencidas da série: a próxima já está na coluna dela, então aqui só se
+  // dispensam (uma vencida só segue com as ações normais: pode ser um boleto ainda a pagar).
+  const perdida = n > 1 && !!l.serie && venceEm(l) <= new Date()
   return (
     <div className="col-start-3 col-end-5 space-y-2 pt-1 text-sm">
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
@@ -536,7 +539,19 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
         <span>por {l.autor}</span>
       </div>
       {ativo && editando && <EditarLembrete lembrete={l} aoTerminar={() => setEditando(false)} />}
-      {ativo && !editando && (
+      {ativo && perdida && (
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5">
+            <Button size="sm" disabled={ocupado} onClick={() => linha.ids.forEach((i) => confirmar.mutate(i))}>
+              Dispensar as {n}
+            </Button>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {n} ocorrências perdidas da série; a próxima segue na coluna do prazo dela.
+          </p>
+        </div>
+      )}
+      {ativo && !perdida && !editando && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5">
           <Button size="sm" disabled={ocupado} onClick={() => linha.ids.forEach((i) => confirmar.mutate(i))}>
             {n > 1 ? `Confirmar os ${n}` : "Confirmar"}
@@ -569,7 +584,7 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
           </Button>
         </div>
       )}
-      {n > 1 && ativo && !editando && (
+      {n > 1 && ativo && !perdida && !editando && (
         <p className="text-muted-foreground text-xs">Adiar, editar e cancelar valem para a ocorrência mais recente; as outras {n - 1} seguem vencidas.</p>
       )}
       {erro && <p className="text-destructive">{erro.message}</p>}
