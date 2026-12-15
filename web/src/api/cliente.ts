@@ -76,8 +76,8 @@ export const useTarefas = () => {
 // Telas de detalhe se atualizam sozinhas: o lançador e os agentes mudam o estado por fora.
 const atualizacao = 5_000
 
-export const useTarefa = (id: string) =>
-  useQuery({ queryKey: ["tarefa", id], queryFn: () => obter<Tarefa>(`/tarefas/${id}`), refetchInterval: atualizacao })
+export const useTarefa = (id: string, ativo = true) =>
+  useQuery({ queryKey: ["tarefa", id], queryFn: () => obter<Tarefa>(`/tarefas/${id}`), refetchInterval: atualizacao, enabled: ativo })
 
 export const useSessoesDaTarefa = (id: string) =>
   useQuery({
@@ -253,6 +253,11 @@ export const useAlterarLembrete = () =>
 
 export const useConfirmarLembrete = () =>
   useEscrita((id: string) => obter<Lembrete>(`/lembretes/${id}/confirmacao`, "POST"))
+
+// Leva o lembrete a um agente: escreve o contexto na sessão aberta da tarefa dele ou sobe um agente
+// (na tarefa ligada ou numa criada a partir do lembrete).
+export const useIniciarSessaoDoLembrete = (id: string) =>
+  useEscrita((pedido: PedidoDeLancamento) => obter<Tarefa>(`/lembretes/${id}/sessao`, "POST", pedido))
 
 export const useCancelarLembrete = () =>
   useEscrita((id: string) => obter<Lembrete>(`/lembretes/${id}/cancelamento`, "POST"))

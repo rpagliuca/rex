@@ -16,6 +16,7 @@ import {
 } from "@/api/cliente"
 import { Estado } from "@/componentes/Estado"
 import { Secao } from "@/componentes/Secao"
+import { SessaoDoLembrete } from "@/componentes/SessaoDoLembrete"
 import { useOrganizacaoAtual } from "@/hooks/useOrganizacaoAtual"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -562,6 +563,7 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
           <Button size="sm" variant="outline" onClick={() => setEditando(true)}>
             Editar
           </Button>
+          <SessaoDoLembrete lembrete={l} desligado={ocupado} />
           <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => cancelar.mutate(l.id)}>
             Cancelar
           </Button>

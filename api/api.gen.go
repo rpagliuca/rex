@@ -1264,6 +1264,9 @@ type AlterarLembreteJSONRequestBody = AlteracaoLembrete
 // AdiarLembreteJSONRequestBody defines body for AdiarLembrete for application/json ContentType.
 type AdiarLembreteJSONRequestBody = Adiamento
 
+// IniciarSessaoDoLembreteJSONRequestBody defines body for IniciarSessaoDoLembrete for application/json ContentType.
+type IniciarSessaoDoLembreteJSONRequestBody = PedidoDeLancamento
+
 // DefinirOrganizacaoJSONRequestBody defines body for DefinirOrganizacao for application/json ContentType.
 type DefinirOrganizacaoJSONRequestBody = DefinicaoDeOrganizacao
 
@@ -1492,6 +1495,11 @@ type ClientInterface interface {
 
 	// ConfirmarLembrete request
 	ConfirmarLembrete(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// IniciarSessaoDoLembreteWithBody request with any body
+	IniciarSessaoDoLembreteWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	IniciarSessaoDoLembrete(ctx context.Context, id Id, body IniciarSessaoDoLembreteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListarOrganizacoes request
 	ListarOrganizacoes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1991,6 +1999,30 @@ func (c *Client) CancelarLembrete(ctx context.Context, id Id, reqEditors ...Requ
 
 func (c *Client) ConfirmarLembrete(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewConfirmarLembreteRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) IniciarSessaoDoLembreteWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewIniciarSessaoDoLembreteRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) IniciarSessaoDoLembrete(ctx context.Context, id Id, body IniciarSessaoDoLembreteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewIniciarSessaoDoLembreteRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4006,6 +4038,53 @@ func NewConfirmarLembreteRequest(server string, id Id) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewIniciarSessaoDoLembreteRequest calls the generic IniciarSessaoDoLembrete builder with application/json body
+func NewIniciarSessaoDoLembreteRequest(server string, id Id, body IniciarSessaoDoLembreteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewIniciarSessaoDoLembreteRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewIniciarSessaoDoLembreteRequestWithBody generates requests for IniciarSessaoDoLembrete with any type of body
+func NewIniciarSessaoDoLembreteRequestWithBody(server string, id Id, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/lembretes/%s/sessao", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -6377,6 +6456,11 @@ type ClientWithResponsesInterface interface {
 	// ConfirmarLembreteWithResponse request
 	ConfirmarLembreteWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ConfirmarLembreteResponse, error)
 
+	// IniciarSessaoDoLembreteWithBodyWithResponse request with any body
+	IniciarSessaoDoLembreteWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IniciarSessaoDoLembreteResponse, error)
+
+	IniciarSessaoDoLembreteWithResponse(ctx context.Context, id Id, body IniciarSessaoDoLembreteJSONRequestBody, reqEditors ...RequestEditorFn) (*IniciarSessaoDoLembreteResponse, error)
+
 	// ListarOrganizacoesWithResponse request
 	ListarOrganizacoesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListarOrganizacoesResponse, error)
 
@@ -7012,6 +7096,31 @@ func (r ConfirmarLembreteResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ConfirmarLembreteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type IniciarSessaoDoLembreteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *Tarefa
+	JSON400      *Erro
+	JSON404      *Erro
+	JSON409      *Erro
+}
+
+// Status returns HTTPResponse.Status
+func (r IniciarSessaoDoLembreteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r IniciarSessaoDoLembreteResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -8488,6 +8597,23 @@ func (c *ClientWithResponses) ConfirmarLembreteWithResponse(ctx context.Context,
 	return ParseConfirmarLembreteResponse(rsp)
 }
 
+// IniciarSessaoDoLembreteWithBodyWithResponse request with arbitrary body returning *IniciarSessaoDoLembreteResponse
+func (c *ClientWithResponses) IniciarSessaoDoLembreteWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IniciarSessaoDoLembreteResponse, error) {
+	rsp, err := c.IniciarSessaoDoLembreteWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseIniciarSessaoDoLembreteResponse(rsp)
+}
+
+func (c *ClientWithResponses) IniciarSessaoDoLembreteWithResponse(ctx context.Context, id Id, body IniciarSessaoDoLembreteJSONRequestBody, reqEditors ...RequestEditorFn) (*IniciarSessaoDoLembreteResponse, error) {
+	rsp, err := c.IniciarSessaoDoLembrete(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseIniciarSessaoDoLembreteResponse(rsp)
+}
+
 // ListarOrganizacoesWithResponse request returning *ListarOrganizacoesResponse
 func (c *ClientWithResponses) ListarOrganizacoesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListarOrganizacoesResponse, error) {
 	rsp, err := c.ListarOrganizacoes(ctx, reqEditors...)
@@ -9828,6 +9954,53 @@ func ParseConfirmarLembreteResponse(rsp *http.Response) (*ConfirmarLembreteRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Erro
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Erro
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseIniciarSessaoDoLembreteResponse parses an HTTP response from a IniciarSessaoDoLembreteWithResponse call
+func ParseIniciarSessaoDoLembreteResponse(rsp *http.Response) (*IniciarSessaoDoLembreteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &IniciarSessaoDoLembreteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Tarefa
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Erro
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Erro
@@ -11941,6 +12114,9 @@ type ServerInterface interface {
 	// (POST /lembretes/{id}/confirmacao)
 	ConfirmarLembrete(w http.ResponseWriter, r *http.Request, id Id)
 
+	// (POST /lembretes/{id}/sessao)
+	IniciarSessaoDoLembrete(w http.ResponseWriter, r *http.Request, id Id)
+
 	// (GET /organizacoes)
 	ListarOrganizacoes(w http.ResponseWriter, r *http.Request)
 
@@ -12651,6 +12827,31 @@ func (siw *ServerInterfaceWrapper) ConfirmarLembrete(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ConfirmarLembrete(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IniciarSessaoDoLembrete operation middleware
+func (siw *ServerInterfaceWrapper) IniciarSessaoDoLembrete(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IniciarSessaoDoLembrete(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14125,6 +14326,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/lembretes/{id}/adiamento", wrapper.AdiarLembrete)
 	m.HandleFunc("POST "+options.BaseURL+"/lembretes/{id}/cancelamento", wrapper.CancelarLembrete)
 	m.HandleFunc("POST "+options.BaseURL+"/lembretes/{id}/confirmacao", wrapper.ConfirmarLembrete)
+	m.HandleFunc("POST "+options.BaseURL+"/lembretes/{id}/sessao", wrapper.IniciarSessaoDoLembrete)
 	m.HandleFunc("GET "+options.BaseURL+"/organizacoes", wrapper.ListarOrganizacoes)
 	m.HandleFunc("PUT "+options.BaseURL+"/organizacoes/{nome}", wrapper.DefinirOrganizacao)
 	m.HandleFunc("GET "+options.BaseURL+"/origens", wrapper.ListarOrigens)
