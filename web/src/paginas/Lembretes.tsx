@@ -172,7 +172,7 @@ export function Lembretes() {
       }
       return novo
     })
-  // A seleção só guarda o que ainda está aberto (um lembrete confirmado em outro lugar sai dela).
+  // A seleção só guarda o que ainda está aberto (um lembrete concluído em outro lugar sai dela).
   const abertos = new Set(lista.map((l) => l.id))
   const selecao = [...selecionados].filter((i) => abertos.has(i))
 
@@ -568,7 +568,7 @@ function DetalheDoLembrete({ linha }: { linha: Linha }) {
       {ativo && !perdida && !editando && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5">
           <Button size="sm" disabled={ocupado} onClick={() => linha.ids.forEach((i) => confirmar.mutate(i))}>
-            {n > 1 ? `Confirmar os ${n}` : "Confirmar"}
+            {n > 1 ? `Concluir os ${n}` : "Concluir"}
           </Button>
           <Button size="sm" variant="outline" aria-expanded={mudandoData} onClick={() => setMudandoData((m) => !m)}>
             Alterar data <ChevronDown className={cn("size-3.5 transition-transform", mudandoData && "rotate-180")} />
@@ -708,7 +708,7 @@ function BarraDeLote({ lembretes, limpar }: { lembretes: Lembrete[]; limpar: () 
             Alterar data <ChevronDown className={cn("size-3.5 transition-transform", mudandoData && "rotate-180")} />
           </Button>
           <Button variant="outline" className="border-foreground font-semibold" disabled={ocupado} onClick={() => aplicar((l) => confirmar.mutateAsync(l.id))}>
-            Confirmar {ids.length}
+            Concluir {ids.length}
           </Button>
         </div>
         {erro && <p className="text-destructive text-sm">{erro}</p>}

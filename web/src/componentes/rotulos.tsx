@@ -114,7 +114,7 @@ export const nomesStatusLembrete: Record<StatusLembrete, string> = {
   agendado: "Agendado",
   adiado: "Adiado",
   disparado: "Tocando",
-  confirmado: "Confirmado",
+  confirmado: "Concluído",
   cancelado: "Cancelado",
 }
 
