@@ -116,6 +116,15 @@ const iconeDaPrecisao: Record<PrecisaoLembrete, LucideIcon> = {
   mes: CalendarDays,
 }
 
+const nomeDaPrecisao: Record<PrecisaoLembrete, string> = {
+  hora: "hora marcada",
+  turno: "turno",
+  dia: "dia",
+  semana: "semana",
+  fim_de_semana: "fim de semana",
+  mes: "mês",
+}
+
 function Glifo({ icone: Icone }: { icone: LucideIcon }) {
   return <Icone aria-hidden className="inline size-3.5 shrink-0" strokeWidth={1.75} />
 }
@@ -457,6 +466,9 @@ function LinhaDoLembrete({
   const n = linha.ids.length
   const texto = semIdDaTarefa(l)
   const vencidoHaMuito = venceEm(l) <= agora && diasVencido(linha.maisAntigo, agora) >= 7
+  // Em curso (a janela já começou e ainda vale), o prazo sozinho não diz se é coisa do turno ou do
+  // mês: o badge diz a precisão.
+  const emCurso = horizonteDe(l, agora) === "curso"
   return (
     <li className={cn("grid grid-cols-[1.25rem_1rem_minmax(0,1fr)_auto] items-start gap-x-2.5 px-3 py-2.5", aberto && "bg-muted/50")}>
       {selecionar ? (
@@ -492,6 +504,7 @@ function LinhaDoLembrete({
         <span className="block font-medium">
           {l.curto || texto}
           {n > 1 && <span className="ml-1.5 rounded border px-1 font-normal text-muted-foreground text-xs">×{n}</span>}
+          {emCurso && <span className="ml-1.5 rounded border px-1 font-normal text-muted-foreground text-xs">{nomeDaPrecisao[l.precisao]}</span>}
         </span>
         {l.curto && <span className={cn("block text-muted-foreground text-sm", !aberto && "truncate")}>{texto}</span>}
       </div>
