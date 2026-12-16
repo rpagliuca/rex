@@ -743,7 +743,8 @@ function horaLocal(quando: string): string {
 // dia), e o turno.
 type Marcacao = { precisao: PrecisaoLembrete; local: string; turno: Turno }
 
-const marcacaoVazia: Marcacao = { precisao: "hora", local: "", turno: "manha" }
+// O lembrete novo já vem como dia, para hoje: o caso mais comum, e basta escrever o texto.
+const marcacaoPadrao = (): Marcacao => ({ precisao: "dia", local: horaLocal(new Date().toISOString()).slice(0, 10), turno: "manha" })
 
 function marcacaoDe(l: Lembrete): Marcacao {
   const local = horaLocal(l.quando)
@@ -893,7 +894,7 @@ function NovoLembrete() {
   const organizacoes = useOrganizacoes()
   const atual = useOrganizacaoAtual().organizacao
   const [texto, setTexto] = useState("")
-  const [marcacao, setMarcacao] = useState(marcacaoVazia)
+  const [marcacao, setMarcacao] = useState(marcacaoPadrao)
   const [aviso, setAviso] = useState(2)
   const [organizacao, setOrganizacao] = useState(atual)
   return (
@@ -906,7 +907,7 @@ function NovoLembrete() {
           {
             onSuccess: () => {
               setTexto("")
-              setMarcacao({ ...marcacao, local: "" })
+              setMarcacao(marcacaoPadrao())
             },
           },
         )
