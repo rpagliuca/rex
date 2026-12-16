@@ -1,8 +1,8 @@
 import type { Lembrete } from "@/api/cliente"
 
 // A central de lembretes agrupa pelo prazo (quando o lembrete vence), não pela precisão: o que
-// venceu sem confirmação, o que está em curso (a janela de turno, dia, semana ou mês já começou e
-// ainda vale), e, do que ainda não começou, o que vence até o fim do turno atual, até a meia-noite,
+// venceu sem confirmação, o que está em curso (vence no fim do período atual, ou a hora marcada já
+// chegou e o turno dela ainda não acabou), e, do que ainda não começou, o que vence até o fim do turno atual, até a meia-noite,
 // até a meia-noite de amanhã, nos próximos 7 dias e até o fim do mês. O que vence depois fica fora da matriz, em "Mais adiante".
 export type Horizonte = "vencido" | "curso" | "turno" | "hoje" | "amanha" | "semana" | "mes" | "adiante"
 
@@ -42,8 +42,15 @@ function inicioDoPeriodo(l: Lembrete): Date {
 
 export function horizonteDe(l: Lembrete, agora: Date): Horizonte {
   const vence = venceEm(l)
-  if (vence <= agora) return "vencido"
-  if (l.precisao !== "hora" && inicioDoPeriodo(l) <= agora) return "curso"
+  if (l.precisao === "hora") {
+    // Hora marcada que já chegou fica em curso até o fim do turno dela (a reunião das 11h, às 11h05);
+    // só depois disso conta como vencida.
+    const quando = new Date(l.quando)
+    if (quando <= agora) return agora < fimDoTurno(quando) ? "curso" : "vencido"
+  } else {
+    if (vence <= agora) return "vencido"
+    if (inicioDoPeriodo(l) <= agora) return "curso"
+  }
   if (vence <= fimDoTurno(agora)) return "turno"
   const meiaNoite = new Date(agora)
   meiaNoite.setHours(24, 0, 0, 0)
