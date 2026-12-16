@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { diasVencido, type Horizonte, horizonteDe, horizontesDaMatriz, type Linha, linhasDe, semOcorrenciasSeguintes, venceEm } from "@/lib/centralDeLembretes"
-import { type Destino, separar } from "@/lib/novaData"
+import { type Destino, destinos, separar } from "@/lib/novaData"
 import { cn } from "@/lib/utils"
 
 const formatoDaHora = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
@@ -244,7 +244,7 @@ export function Lembretes() {
           ))}
         </ul>
       </Secao>
-      <BarraDeLote ids={selecao} limpar={() => setSelecionados(new Set())} />
+      <BarraDeLote lembretes={lista.filter((l) => selecao.includes(l.id))} limpar={() => setSelecionados(new Set())} />
     </div>
   )
 }
@@ -604,14 +604,7 @@ function AlterarData({ lembrete: l, ocupado, outra }: { lembrete: Lembrete; ocup
   const minutos = l.precisao === "hora" ? [10, 60] : []
   const ocupadoAqui = ocupado || alterar.isPending || adiar.isPending
   const erro = alterar.error ?? adiar.error
-  const mover = (d: Destino) => {
-    // um instante no meio da janela: o servidor põe o lembrete no início dela
-    const meio = new Date((d.quando.getTime() + d.fim.getTime()) / 2)
-    if (l.recorrencia) {
-      const ate = new Date(Math.max(meio.getTime(), agora.getTime() + 60_000))
-      adiar.mutate({ id: l.id, ate: ate.toISOString(), precisao: d.precisao })
-    } else alterar.mutate({ id: l.id, precisao: d.precisao, quando: meio.toISOString() })
-  }
+  const mover = (d: Destino) => moverPara(l, d, agora, alterar, adiar).catch(() => {})
   const grupo = (titulo: string, itens: ReactNode) => (
     <div className="grid grid-cols-[5.5rem_1fr] items-start gap-2">
       <span className="pt-1.5 font-medium text-muted-foreground text-xs uppercase tracking-wide">{titulo}</span>
@@ -652,23 +645,46 @@ function AlterarData({ lembrete: l, ocupado, outra }: { lembrete: Lembrete; ocup
   )
 }
 
+// Leva o lembrete para a janela do destino: um instante no meio dela, e o servidor o põe no início.
+// Avulso, altera a data e a precisão; na série, adia só esta ocorrência (com a precisão nova).
+function moverPara(
+  l: Lembrete,
+  d: Destino,
+  agora: Date,
+  alterar: ReturnType<typeof useAlterarLembrete>,
+  adiar: ReturnType<typeof useAdiarLembrete>,
+) {
+  const meio = new Date((d.quando.getTime() + d.fim.getTime()) / 2)
+  if (l.recorrencia) {
+    const ate = new Date(Math.max(meio.getTime(), agora.getTime() + 60_000))
+    return adiar.mutateAsync({ id: l.id, ate: noFuso(ate), precisao: d.precisao })
+  }
+  return alterar.mutateAsync({ id: l.id, precisao: d.precisao, quando: noFuso(meio) })
+}
+
 // Com algo selecionado, sobe a barra de lote: confirmar ou adiar todos de uma vez.
-function BarraDeLote({ ids, limpar }: { ids: string[]; limpar: () => void }) {
+function BarraDeLote({ lembretes, limpar }: { lembretes: Lembrete[]; limpar: () => void }) {
   const confirmar = useConfirmarLembrete()
+  const alterar = useAlterarLembrete()
   const adiar = useAdiarLembrete()
   const [erro, setErro] = useState<string>()
   const [ocupado, setOcupado] = useState(false)
+  const [mudandoData, setMudandoData] = useState(false)
+  const ids = lembretes.map((l) => l.id)
   if (ids.length === 0) return null
-  const aplicar = async (acao: (id: string) => Promise<unknown>) => {
+  const agora = new Date()
+  const aplicar = async (acao: (l: Lembrete) => Promise<unknown>) => {
     setOcupado(true)
     setErro(undefined)
-    const resultados = await Promise.allSettled(ids.map(acao))
+    const resultados = await Promise.allSettled(lembretes.map(acao))
     setOcupado(false)
     const falhas = resultados.filter((r) => r.status === "rejected")
     if (falhas.length) setErro(`${falhas.length} de ${ids.length} não foram: ${(falhas[0] as PromiseRejectedResult).reason?.message ?? ""}`)
-    else limpar()
+    else {
+      setMudandoData(false)
+      limpar()
+    }
   }
-  const para = (p: "proximo_turno" | "amanha" | "proxima_semana") => aplicar((id) => adiar.mutateAsync({ id, para: p }))
   return (
     <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg">
       <div className="mx-auto max-w-3xl space-y-2">
@@ -678,21 +694,23 @@ function BarraDeLote({ ids, limpar }: { ids: string[]; limpar: () => void }) {
             limpar
           </button>
         </div>
-        <p className="text-muted-foreground text-xs">Adiar para</p>
-        <div className="grid grid-cols-3 gap-1.5">
-          <Button variant="outline" disabled={ocupado} onClick={() => para("proximo_turno")}>
-            Próximo turno
+        {mudandoData && (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
+            {destinos(agora).map((d) => (
+              <Button key={d.id} size="sm" variant="outline" disabled={ocupado} onClick={() => aplicar((l) => moverPara(l, d, agora, alterar, adiar))}>
+                {d.nome}
+              </Button>
+            ))}
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button variant="outline" aria-expanded={mudandoData} disabled={ocupado} onClick={() => setMudandoData((m) => !m)}>
+            Alterar data <ChevronDown className={cn("size-3.5 transition-transform", mudandoData && "rotate-180")} />
           </Button>
-          <Button variant="outline" disabled={ocupado} onClick={() => para("amanha")}>
-            Amanhã
-          </Button>
-          <Button disabled={ocupado} onClick={() => para("proxima_semana")}>
-            Próxima semana
+          <Button variant="outline" className="border-foreground font-semibold" disabled={ocupado} onClick={() => aplicar((l) => confirmar.mutateAsync(l.id))}>
+            Confirmar {ids.length}
           </Button>
         </div>
-        <Button variant="outline" className="w-full border-foreground font-semibold" disabled={ocupado} onClick={() => aplicar((id) => confirmar.mutateAsync(id))}>
-          Confirmar {ids.length}
-        </Button>
         {erro && <p className="text-destructive text-sm">{erro}</p>}
       </div>
     </div>
@@ -706,6 +724,12 @@ function comFuso(local: string): string {
   const sinal = minutos >= 0 ? "+" : "-"
   const dois = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, "0")
   return `${local}:00${sinal}${dois(minutos / 60)}:${dois(minutos % 60)}`
+}
+
+// O instante com o deslocamento do navegador: o servidor calcula a janela no fuso do que recebe,
+// e em UTC o dia começaria às 5h e acabaria às 21h.
+function noFuso(d: Date): string {
+  return comFuso(horaLocal(d.toISOString()))
 }
 
 // A hora do lembrete no fuso do navegador, no formato do datetime-local.
