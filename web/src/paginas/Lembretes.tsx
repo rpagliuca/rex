@@ -436,7 +436,7 @@ function CartaoDaOrganizacao({
 function prazoCurto(l: Linha, agora: Date): string {
   if (l.lembrete.status === "confirmado" || l.lembrete.status === "cancelado") return l.lembrete.status
   const vence = venceEm(l.lembrete)
-  if (vence <= agora) return `${diasVencido(l.maisAntigo, agora)} d`
+  if (horizonteDe(l.lembrete, agora) === "vencido") return `${diasVencido(l.maisAntigo, agora)} d`
   const mesmoDia = vence.toDateString() === agora.toDateString()
   if (l.lembrete.precisao === "hora") return mesmoDia ? formatoCurtoDaHora.format(vence) : formatoDaHora.format(vence)
   if (mesmoDia || (vence.getHours() === 0 && vence.getTime() - agora.getTime() < 864e5)) return vence.getHours() ? `até ${vence.getHours()}h` : "hoje"
