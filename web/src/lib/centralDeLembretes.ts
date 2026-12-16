@@ -28,10 +28,22 @@ function fimDoTurno(agora: Date): Date {
   return fim
 }
 
+// Em curso é o que vence no fim do período atual (turno, dia, semana, fim de semana ou mês): conta
+// o período do calendário, desde a meia-noite, e não a hora em que o rex começa a avisar (8h).
+function inicioDoPeriodo(l: Lembrete): Date {
+  const d = new Date(l.quando)
+  if (l.precisao === "turno") return d
+  d.setHours(0, 0, 0, 0)
+  if (l.precisao === "semana") d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  else if (l.precisao === "fim_de_semana" && d.getDay() === 0) d.setDate(d.getDate() - 1)
+  else if (l.precisao === "mes") d.setDate(1)
+  return d
+}
+
 export function horizonteDe(l: Lembrete, agora: Date): Horizonte {
   const vence = venceEm(l)
   if (vence <= agora) return "vencido"
-  if (l.precisao !== "hora" && new Date(l.quando) <= agora) return "curso"
+  if (l.precisao !== "hora" && inicioDoPeriodo(l) <= agora) return "curso"
   if (vence <= fimDoTurno(agora)) return "turno"
   const meiaNoite = new Date(agora)
   meiaNoite.setHours(24, 0, 0, 0)
