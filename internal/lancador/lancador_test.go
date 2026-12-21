@@ -495,3 +495,23 @@ func TestMain(m *testing.M) {
 	os.RemoveAll(dir)
 	os.Exit(codigo)
 }
+
+func TestHooksDasRegrasContinuas(t *testing.T) {
+	l, err := Novo(Config{Diretorio: "/journals", Comando: []string{"agente"},
+		ComandoRegras: []string{"/bin/rex", "regras", "-api", "http://127.0.0.1:1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &tmuxFalso{sessoes: map[string]string{}}
+	l.executar = f.executar
+	l.MudouStatus(servidor.MudancaDeStatus{Tarefa: api.Tarefa{Id: "T-0009", Titulo: "Coordenar", Status: api.EmAndamento}, Anterior: api.AFazer, Autor: "local"})
+	ultima := f.chamadas[len(f.chamadas)-1]
+	for _, trecho := range []string{"--settings ", `"UserPromptSubmit"`, `"SessionStart"`, `'/bin/rex' 'regras' '-api' 'http://127.0.0.1:1'`} {
+		if !strings.Contains(ultima, trecho) {
+			t.Fatalf("comando sem %s: %s", trecho, ultima)
+		}
+	}
+	if hooksDeRegras(nil) != "" {
+		t.Fatal("sem comando_regras não deveria haver hooks")
+	}
+}

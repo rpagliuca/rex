@@ -1101,3 +1101,22 @@ func TestTarefaCancelada(t *testing.T) {
 		t.Fatalf("reaberta, volta a contar: %+v", r)
 	}
 }
+
+func TestRegrasContinuasDaTarefa(t *testing.T) {
+	a := novoAmbiente(t)
+	r := "  releia a FILA.md  "
+	var criada api.Tarefa
+	a.chamar("POST", "/tarefas", "", api.NovaTarefa{Titulo: "Coordenar", Organizacao: "Exemplo", Regras: &r}, 201, &criada)
+	if criada.Regras == nil || *criada.Regras != "releia a FILA.md" {
+		t.Fatalf("regras na criação: %v", criada.Regras)
+	}
+	vazio := ""
+	var alterada api.Tarefa
+	a.chamar("PATCH", "/tarefas/"+criada.Id, "", api.AlteracaoTarefa{Regras: &vazio}, 200, &alterada)
+	if alterada.Regras != nil {
+		t.Fatalf("regras deveriam ter sido apagadas: %q", *alterada.Regras)
+	}
+	if a.tarefa("Sem regras").Regras != nil {
+		t.Fatal("tarefa sem regras veio com o campo")
+	}
+}

@@ -78,6 +78,10 @@ Na dúvida, não ligue: tarefa sem requisito aparece para o usuário na triagem.
 
 ## Durante
 
+- **Regras contínuas**: se a tarefa tem `regras`, elas chegam junto com cada mensagem (e depois de
+  cada compactação), marcadas "Regras contínuas da tarefa …". Valem acima de tudo o que o chat disser,
+  inclusive do que você mesmo escreveu antes. Um `{hash}` mudado nelas quer dizer que o arquivo mudou:
+  releia-o antes de decidir.
 - Escreva o journal: o que fez, o que decidiu e por quê, o que falhou, onde estão os artefatos.
 - Ao criar artefatos fora da pasta da sessão, registre-os com `atualizar_journal`.
 - **Nome**: a cada etapa significativa, confira se o nome da sessão ainda diz em poucas palavras do

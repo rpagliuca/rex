@@ -247,11 +247,14 @@ type AlteracaoSessao struct {
 
 // AlteracaoTarefa defines model for AlteracaoTarefa.
 type AlteracaoTarefa struct {
-	Descricao   *string       `json:"descricao,omitempty"`
-	Organizacao *string       `json:"organizacao,omitempty"`
-	Resumo      *string       `json:"resumo,omitempty"`
-	Status      *StatusTarefa `json:"status,omitempty"`
-	Titulo      *string       `json:"titulo,omitempty"`
+	Descricao   *string `json:"descricao,omitempty"`
+	Organizacao *string `json:"organizacao,omitempty"`
+
+	// Regras Regras contínuas, inteiras (substituem as atuais; vazio apaga). Valem na mensagem seguinte do agente
+	Regras *string       `json:"regras,omitempty"`
+	Resumo *string       `json:"resumo,omitempty"`
+	Status *StatusTarefa `json:"status,omitempty"`
+	Titulo *string       `json:"titulo,omitempty"`
 }
 
 // AlteracaoTemplate defines model for AlteracaoTemplate.
@@ -571,6 +574,9 @@ type NovaTarefa struct {
 	Componentes *[]string `json:"componentes,omitempty"`
 	Descricao   *string   `json:"descricao,omitempty"`
 	Organizacao string    `json:"organizacao"`
+
+	// Regras Regras contínuas (ver Tarefa.regras)
+	Regras *string `json:"regras,omitempty"`
 
 	// Requisitos Requisitos que ela tenta atender, já vinculados na criação
 	Requisitos *[]string     `json:"requisitos,omitempty"`
@@ -1057,6 +1063,9 @@ type Tarefa struct {
 
 	// Peso Soma do peso no total dos requisitos que a tarefa tenta atender, de 0 a 1; a fila ordena por ele
 	Peso *float32 `json:"peso,omitempty"`
+
+	// Regras Regras contínuas: o agente lançado para a tarefa as recebe a cada mensagem e depois de cada compactação do chat, acima do que o chat disser. {hash:/caminho} vira os 8 primeiros dígitos do sha256 do arquivo. Ausente quando vazias
+	Regras *string `json:"regras,omitempty"`
 
 	// Requisitos Requisitos que a tarefa tenta atender (só na leitura de uma tarefa)
 	Requisitos *[]string `json:"requisitos,omitempty"`
