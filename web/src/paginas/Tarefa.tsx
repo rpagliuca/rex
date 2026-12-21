@@ -75,6 +75,14 @@ export function Tarefa() {
       <Secao titulo="Componentes">
         <ComponentesLigados alvo="tarefas" id={t.id} ligados={t.componentes ?? []} organizacao={t.organizacao} />
       </Secao>
+      {t.regras && (
+        <Secao titulo="Regras contínuas">
+          <p className="mb-1 text-muted-foreground text-xs">
+            O agente da tarefa as recebe a cada mensagem e depois de cada compactação do chat.
+          </p>
+          <Texto>{t.regras}</Texto>
+        </Secao>
+      )}
       <Secao titulo="Resumo para retomar">
         <Texto>{t.resumo}</Texto>
       </Secao>

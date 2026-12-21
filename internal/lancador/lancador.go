@@ -60,6 +60,11 @@ type Config struct {
 	// ArgumentosPorTarefa acrescenta argumentos ao comando só do agente de uma tarefa (ex.: um
 	// --mcp-config que nenhum outro agente deve carregar). A chave é o identificador da tarefa.
 	ArgumentosPorTarefa map[string][]string `json:"argumentos_por_tarefa"`
+	// ComandoRegras é o comando que imprime as regras contínuas das tarefas do agente (ex.:
+	// ["/home/x/bin/rex", "regras", "-api", "http://127.0.0.1:8790"]). Com ele, todo agente lançado
+	// ganha, por --settings, hooks que o rodam a cada mensagem (UserPromptSubmit) e no início e
+	// depois de cada compactação (SessionStart): as regras entram no contexto acima do chat.
+	ComandoRegras []string `json:"comando_regras"`
 	// RemoverDoAmbiente lista variáveis que o agente não pode herdar do servidor tmux (por exemplo,
 	// as de um agente que abriu o tmux), para que o agente novo defina as suas.
 	RemoverDoAmbiente []string `json:"remover_do_ambiente"`
@@ -347,6 +352,9 @@ func (l *Lancador) iniciar(t api.Tarefa, pedido api.PedidoDeLancamento) error {
 		for _, parte := range l.cfg.ArgumentosEsforco {
 			args = append(args, strings.ReplaceAll(parte, "{esforco}", *pedido.Esforco))
 		}
+	}
+	if h := hooksDeRegras(l.cfg.ComandoRegras); h != "" {
+		args = append(args, "--settings", h)
 	}
 	args = append(args, l.cfg.ArgumentosPorTarefa[t.Id]...)
 	prompt := preencher(l.cfg.PromptIniciar, t)
@@ -664,4 +672,18 @@ func semVariaveis(ambiente, remover []string) []string {
 		}
 	}
 	return saida
+}
+
+// hooksDeRegras devolve o JSON de --settings com os hooks que rodam o comando das regras, ou "".
+func hooksDeRegras(comando []string) string {
+	if len(comando) == 0 {
+		return ""
+	}
+	partes := make([]string, len(comando))
+	for i, p := range comando {
+		partes[i] = "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+	}
+	gancho := []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(partes, " "), "timeout": 10}}}}
+	b, _ := json.Marshal(map[string]any{"hooks": map[string]any{"UserPromptSubmit": gancho, "SessionStart": gancho}})
+	return string(b)
 }

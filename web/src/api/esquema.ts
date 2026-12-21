@@ -1087,6 +1087,8 @@ export interface components {
             status: components["schemas"]["StatusTarefa"];
             /** @description Estado para retomar, gravado no encerramento de cada sessão */
             resumo: string;
+            /** @description Regras contínuas: o agente lançado para a tarefa as recebe a cada mensagem e depois de cada compactação do chat, acima do que o chat disser. {hash:/caminho} vira os 8 primeiros dígitos do sha256 do arquivo. Ausente quando vazias */
+            regras?: string;
             /** @example S-0001 */
             sessao_ativa?: string;
             /**
@@ -1232,6 +1234,8 @@ export interface components {
         NovaTarefa: {
             titulo: string;
             descricao?: string;
+            /** @description Regras contínuas (ver Tarefa.regras) */
+            regras?: string;
             organizacao: string;
             status?: components["schemas"]["StatusTarefa"];
             /** @description Requisitos que ela tenta atender, já vinculados na criação */
@@ -1242,6 +1246,8 @@ export interface components {
         AlteracaoTarefa: {
             titulo?: string;
             descricao?: string;
+            /** @description Regras contínuas, inteiras (substituem as atuais; vazio apaga). Valem na mensagem seguinte do agente */
+            regras?: string;
             organizacao?: string;
             status?: components["schemas"]["StatusTarefa"];
             resumo?: string;

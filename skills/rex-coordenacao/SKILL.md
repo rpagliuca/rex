@@ -79,6 +79,11 @@ diga qual, para quê e com qual modelo e esforço.
   `recursos_da_maquina` (RAM, sessões, itens abertos, docker e os maiores processos por RAM e por
   CPU). Para liberar, `descer_item` fecha um item aberto (Steam, ambiente docker, agente navegador…),
   só com o sim do usuário para aquele item; uma recusa (lock com dono) é a resposta: diga-a a ele.
+- **Regras contínuas**: o que o agente nunca pode perder de vista (o papel dele, a fonte da verdade
+  que vale mais que o chat) vai em `regras` da tarefa (`criar_tarefa` ou `alterar_tarefa`), não só na
+  descrição: ele as recebe a cada mensagem e depois de cada compactação. Curtas (custam tokens em toda
+  mensagem): o papel, a regra e o caminho dos arquivos; o detalhe fica nos arquivos. `{hash:/caminho}`
+  mostra a ele, numa linha, se o arquivo mudou.
 - **Nome**: se você sabe do que o agente vai tratar, passe `nome`: o assunto em poucas palavras
   (`dados-privado-joao`, `lembretes-time-sensitive`). É o que o usuário vê no tmux e na lista do Claude
   Code web. Sem verbo genérico ("retomar", "revisar") e sem apelido de repositório. Sem `nome`, ele

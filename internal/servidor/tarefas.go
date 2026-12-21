@@ -15,17 +15,20 @@ type consultor interface {
 }
 
 const colunasTarefa = `t.id, t.titulo, t.descricao, t.organizacao, t.status, t.resumo, t.criada_em, t.atualizada_em, t.template_id,
-	(SELECT st.sessao_id FROM sessao_tarefa st WHERE st.tarefa_id = t.id AND st.ativa = 1)`
+	(SELECT st.sessao_id FROM sessao_tarefa st WHERE st.tarefa_id = t.id AND st.ativa = 1), t.regras`
 
 type varredor interface{ Scan(dest ...any) error }
 
 func lerTarefa(linha varredor) (api.Tarefa, error) {
 	var t api.Tarefa
 	var n int64
-	var status, criada, atualizada string
+	var status, criada, atualizada, regras string
 	var sessao, template sql.NullInt64
-	if err := linha.Scan(&n, &t.Titulo, &t.Descricao, &t.Organizacao, &status, &t.Resumo, &criada, &atualizada, &template, &sessao); err != nil {
+	if err := linha.Scan(&n, &t.Titulo, &t.Descricao, &t.Organizacao, &status, &t.Resumo, &criada, &atualizada, &template, &sessao, &regras); err != nil {
 		return t, err
+	}
+	if regras != "" {
+		t.Regras = &regras
 	}
 	t.Id = idTarefa(n)
 	t.Status = api.StatusTarefa(status)
@@ -163,6 +166,11 @@ func (s *Servidor) CriarTarefa(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		t := mustNumero(criada.Id, "T")
+		if nova.Regras != nil && strings.TrimSpace(*nova.Regras) != "" {
+			if _, err := tx.Exec(`UPDATE tarefas SET regras = ? WHERE id = ?`, strings.TrimSpace(*nova.Regras), t); err != nil {
+				return err
+			}
+		}
 		if nova.Requisitos != nil {
 			for _, id := range *nova.Requisitos {
 				n, err := numero(id, "R")
@@ -275,6 +283,9 @@ func (s *Servidor) AlterarTarefa(w http.ResponseWriter, r *http.Request, id api.
 		}
 		if alteracao.Descricao != nil {
 			definir("descricao", *alteracao.Descricao)
+		}
+		if alteracao.Regras != nil {
+			definir("regras", strings.TrimSpace(*alteracao.Regras))
 		}
 		if alteracao.Organizacao != nil {
 			if vazio(*alteracao.Organizacao) {

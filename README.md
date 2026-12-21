@@ -59,6 +59,15 @@ ou por quem não é uma sessão) ganha um agente numa sessão tmux; uma tarefa q
 por mão de outro faz o agente vivo encerrar a sessão com resumo. Depois de encerrar, o próprio
 agente fecha o seu tmux (skill `rex`).
 
+**Regras contínuas.** Uma tarefa pode ter `regras` (campo da tarefa, por `criar_tarefa` e
+`alterar_tarefa`): texto curto que o agente lançado para ela recebe a cada mensagem do usuário ou de
+outra sessão e no início e depois de cada compactação do chat, acima do que o chat disser. Com
+`comando_regras` no `lancador.json` (ex.: `["/caminho/rex", "regras", "-api", "http://127.0.0.1:8787"]`),
+o lançador passa a todo agente, por `--settings`, os hooks `UserPromptSubmit` e `SessionStart` que
+rodam `rex regras`; ele lê as tarefas da sessão (`REX_SESSAO`) na hora, então uma alteração vale na
+mensagem seguinte. `{hash:/caminho}` no texto vira os 8 primeiros dígitos do sha256 do arquivo: o
+agente vê se uma lista mudou sem relê-la. Sem regras, o hook não imprime nada.
+
 O nome do tmux (e do remote-control, via `{nome}` no comando) é o `nome` dado ao lançar; sem ele, sai do
 título, sem verbos genéricos. O agente troca o próprio nome com `renomear_sessao`: o lançador renomeia o
 tmux e manda `/rename` ao Claude Code no painel dele.

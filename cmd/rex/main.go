@@ -17,11 +17,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/rpagliuca/rex/api"
 	"github.com/rpagliuca/rex/internal/banco"
 	"github.com/rpagliuca/rex/internal/ferramentas"
 	"github.com/rpagliuca/rex/internal/integracao"
 	"github.com/rpagliuca/rex/internal/lancador"
 	"github.com/rpagliuca/rex/internal/login"
+	"github.com/rpagliuca/rex/internal/regras"
 	"github.com/rpagliuca/rex/internal/servidor"
 	"github.com/rpagliuca/rex/web"
 )
@@ -30,7 +32,7 @@ const enderecoPadrao = "127.0.0.1:8787"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "uso: rex servir | mcp [opções]")
+		fmt.Fprintln(os.Stderr, "uso: rex servir | mcp | regras [opções]")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -38,8 +40,10 @@ func main() {
 		servir(os.Args[2:])
 	case "mcp":
 		servirMCP(os.Args[2:])
+	case "regras":
+		imprimirRegras(os.Args[2:])
 	default:
-		fmt.Fprintf(os.Stderr, "comando desconhecido: %q (use servir ou mcp)\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "comando desconhecido: %q (use servir, mcp ou regras)\n", os.Args[1])
 		os.Exit(2)
 	}
 }
@@ -144,6 +148,27 @@ func servirMCP(args []string) {
 	log.SetOutput(os.Stderr)
 	if err := f.Servidor().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// imprimirRegras é o hook do agente lançado (UserPromptSubmit e SessionStart): imprime as regras
+// contínuas das tarefas da sessão em REX_SESSAO (ou da tarefa em REX_TAREFA). Sem regras, nada. Uma
+// falha vai para stderr e sai com 0: o hook nunca bloqueia a mensagem do usuário.
+func imprimirRegras(args []string) {
+	opcoes := flag.NewFlagSet("regras", flag.ExitOnError)
+	endereco := opcoes.String("api", "http://"+enderecoPadrao, "endereço da API do rex")
+	opcoes.Parse(args)
+	c, err := api.NewClient(*endereco)
+	if err == nil {
+		ctx, cancelar := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancelar()
+		var texto string
+		if texto, err = regras.DaSessao(ctx, c, os.Getenv(lancador.VariavelSessao), os.Getenv(lancador.VariavelTarefa)); err == nil && texto != "" {
+			fmt.Println(texto)
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rex regras: %v\n", err)
 	}
 }
 
